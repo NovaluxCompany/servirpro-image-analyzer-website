@@ -72,6 +72,11 @@ export interface InactivationAffiliateRow {
   lastPayment?: string | null;
   amountsMatch?: boolean;
   pension?: string;
+  /**
+   * Solo en Pagos incompletos: si al aceptar el pago el mes queda registrado
+   * como afiliado NUEVO (true) o como RENOVACIÓN (false). undefined si no se sabe.
+   */
+  isNewTransaction?: boolean;
 }
 
 export interface AffiliateTransactionRow {
