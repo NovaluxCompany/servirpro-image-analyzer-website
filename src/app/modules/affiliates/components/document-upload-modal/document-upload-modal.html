@@ -26,11 +26,19 @@
 
         @if (selectedTypeId) {
           <div class="mt-4">
-            <label class="block mb-1 text-xs font-medium text-gray-600">Archivos PDF</label>
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-xs font-medium text-gray-600">Archivos PDF</label>
+              <span class="text-xs font-medium"
+                [class]="pendingFiles().length >= maxFiles() ? 'text-amber-600' : 'text-gray-500'">
+                {{ pendingFiles().length }} / {{ maxFiles() }} archivos
+              </span>
+            </div>
             <input type="file" accept="application/pdf" multiple (change)="onFilesSelected($event)"
-              class="block w-full text-sm text-gray-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-medium file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100" />
+              [disabled]="pendingFiles().length >= maxFiles()"
+              class="block w-full text-sm text-gray-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-medium file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 disabled:opacity-50" />
             <p class="mt-1 text-xs text-gray-400">
-              El nombre de cada archivo debe incluir la cédula del afiliado. Puedes subir archivos de varias personas a la vez.
+              El nombre de cada archivo debe incluir la cédula del afiliado. Puedes subir archivos de varias personas a la vez,
+              <span class="font-medium text-gray-500">máximo {{ maxFiles() }} por cargue</span>.
             </p>
           </div>
 

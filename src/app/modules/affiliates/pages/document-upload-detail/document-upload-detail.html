@@ -23,7 +23,7 @@
       <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
         <div class="flex items-center justify-between mb-4">
           <h2 class="text-base font-semibold text-gray-800">Estado actual</h2>
-          <app-document-upload-status-badge [status]="data.status" />
+          <app-document-upload-status-badge [status]="data.status" [errorSource]="data.errorSource" />
         </div>
 
         @if (data.status === 'QUEUED' || data.status === 'SENDING') {
@@ -96,7 +96,9 @@
   <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
     <div class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
       <div class="flex items-center gap-3 px-6 py-4 bg-gradient-to-r from-red-600 to-red-700">
-        <h3 class="text-base font-bold text-white">Detalle del error</h3>
+        <h3 class="text-base font-bold text-white">
+          {{ item()?.errorSource === 'WHATSAPP' ? 'WhatsApp rechazó el envío' : 'Detalle del error' }}
+        </h3>
       </div>
       <div class="px-6 py-5">
         <p class="text-sm text-gray-700 whitespace-pre-line">

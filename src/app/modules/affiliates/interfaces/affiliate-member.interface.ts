@@ -89,6 +89,11 @@ export interface AffiliateMember {
   certEps?: boolean;
   certPension?: boolean;
   certCcf?: boolean;
+  // Certificados cuyo último envío por WhatsApp rechazó Meta (punto naranja en la tabla).
+  whatsappRejectedCerts?: ('certEps' | 'certArl' | 'certCcf' | 'certPension')[];
+  // Fecha (ISO, hora Colombia) del último envío exitoso de cada certificado,
+  // sacada del historial de Cargue de documentos. Falta la llave si nunca salió bien.
+  whatsappLastSentAt?: Partial<Record<'certEps' | 'certArl' | 'certCcf' | 'certPension', string>>;
 
   // Estado de sincronización con Siigo
   siigoSyncStatus?: 'PENDING' | 'SUCCESS' | 'FAILED' | null;
