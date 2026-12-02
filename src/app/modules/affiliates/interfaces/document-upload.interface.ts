@@ -1,9 +1,17 @@
 export type DocumentUploadStatus = 'QUEUED' | 'SENDING' | 'ERROR' | 'SUCCESS';
 
+/**
+ * Origen de un ERROR: WHATSAPP = WhatsApp (Meta) rechazó el envío;
+ * SYSTEM = problema interno (faltan datos del afiliado/fidelizador, etc.).
+ */
+export type DocumentUploadErrorSource = 'WHATSAPP' | 'SYSTEM';
+
+export type CertField = 'certEps' | 'certArl' | 'certCcf' | 'certPension';
+
 export interface DocumentType {
   id: number;
   name: string;
-  certField: 'certEps' | 'certArl' | 'certCcf' | 'certPension';
+  certField: CertField;
   isActive: boolean;
 }
 
@@ -21,6 +29,7 @@ export interface DocumentUploadItem {
   fileUrl: string | null;
   status: DocumentUploadStatus;
   errorMessage: string | null;
+  errorSource?: DocumentUploadErrorSource | null;
   n8nLastError: string | null;
   n8nRetries: number;
   manuallyMarked: boolean;

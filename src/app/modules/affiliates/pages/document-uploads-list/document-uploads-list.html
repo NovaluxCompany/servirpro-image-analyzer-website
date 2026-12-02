@@ -146,7 +146,7 @@
                 <td class="px-4 py-3 text-gray-600">{{ item.affiliation?.client?.documentNumber || item.cedulaDetected || '—' }}</td>
                 <td class="px-4 py-3 text-gray-600">{{ item.documentType?.name || '—' }}</td>
                 <td class="px-4 py-3 text-gray-600 max-w-[220px] truncate" [title]="item.fileName">{{ item.fileName }}</td>
-                <td class="px-4 py-3"><app-document-upload-status-badge [status]="item.status" /></td>
+                <td class="px-4 py-3"><app-document-upload-status-badge [status]="item.status" [errorSource]="item.errorSource" /></td>
                 <td class="px-4 py-3 text-gray-500 whitespace-nowrap">{{ item.createdAt | date:'dd/MM/yyyy HH:mm' }}</td>
               </tr>
             }
