@@ -31,6 +31,12 @@ export class DocumentUploadModalComponent {
   selectedTypeId: number | null = null;
   pendingFiles = signal<PendingFile[]>([]);
   isSubmitting = signal(false);
+  /**
+   * Máximo de archivos por cargue. Lo define el backend
+   * (DOCUMENT_UPLOAD_MAX_FILES); 200 es su valor por defecto, por si la
+   * consulta falla.
+   */
+  maxFiles = signal(200);
   /** PDF abierto en la vista previa; rawUrl se libera al cerrarla. */
   preview = signal<{ name: string; rawUrl: string; url: SafeResourceUrl } | null>(null);
 
@@ -46,7 +52,16 @@ export class DocumentUploadModalComponent {
         this.pendingFiles.set([]);
         this.isSubmitting.set(false);
         this.loadTypes();
+        this.loadLimits();
       }
+    });
+  }
+
+  private loadLimits(): void {
+    this._service.getLimits().subscribe({
+      next: (limits) => this.maxFiles.set(limits.maxFilesPerBatch),
+      // Sin el dato se queda el valor por defecto; el backend valida igual.
+      error: () => undefined,
     });
   }
 
@@ -61,7 +76,18 @@ export class DocumentUploadModalComponent {
     const input = event.target as HTMLInputElement;
     if (!input.files || input.files.length === 0) return;
 
-    const newFiles: PendingFile[] = Array.from(input.files).map((file) => ({ file, error: null }));
+    const selected = Array.from(input.files);
+    const available = Math.max(0, this.maxFiles() - this.pendingFiles().length);
+    const accepted = selected.slice(0, available);
+
+    if (accepted.length < selected.length) {
+      this._toast.showWarning(
+        `Puedes cargar máximo ${this.maxFiles()} archivos por vez. Se agregaron ${accepted.length} de los ${selected.length} seleccionados; carga el resto en otro cargue.`,
+        10000,
+      );
+    }
+
+    const newFiles: PendingFile[] = accepted.map((file) => ({ file, error: null }));
     this.pendingFiles.update((current) => [...current, ...newFiles]);
     input.value = '';
   }

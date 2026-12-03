@@ -22,11 +22,15 @@ import { PageSizeControlComponent, REGISTROS_POR_PAGINA_KEY, MIN_PAGE_SIZE } fro
 import { TableScrollComponent } from '../../../../shared/components/table-scroll/table-scroll';
 import { Department } from '../../interfaces/catalog.interface';
 import { debounceTime, Subject } from 'rxjs';
+import { AffiliateSendWhatsappModalComponent } from '../../components/affiliate-send-whatsapp-modal/affiliate-send-whatsapp-modal';
+import { formatCertSentDate } from '../../utils/cert-sent-date.util';
+
+type CertFlag = 'certEps' | 'certArl' | 'certCcf' | 'certPension';
 
 @Component({
   selector: 'app-affiliates-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, AffiliateFormModalComponent, AffiliateStatusModalComponent, AffiliateDisaffiliationModalComponent, AffiliateSendEmailModalComponent, AffiliateSendEmailObservationModalComponent, AffiliateInfoModalComponent, AffiliateDocumentsModalComponent, IncapacityFormModalComponent, SearchableSelectComponent, PageSizeControlComponent, TableScrollComponent],
+  imports: [CommonModule, FormsModule, AffiliateFormModalComponent, AffiliateStatusModalComponent, AffiliateDisaffiliationModalComponent, AffiliateSendEmailModalComponent, AffiliateSendEmailObservationModalComponent, AffiliateSendWhatsappModalComponent, AffiliateInfoModalComponent, AffiliateDocumentsModalComponent, IncapacityFormModalComponent, SearchableSelectComponent, PageSizeControlComponent, TableScrollComponent],
   templateUrl: './affiliates-list.html',
 })
 export class AffiliatesListComponent implements OnInit {
@@ -85,6 +89,7 @@ export class AffiliatesListComponent implements OnInit {
   showDisaffiliationModal = signal(false);
   showSendEmailModal = signal(false);
   showSendEmailObservationModal = signal(false);
+  showSendWhatsappModal = signal(false);
   showInfoModal = signal(false);
   showDocumentsModal = signal(false);
   showIncapacityModal = signal(false);
@@ -593,6 +598,27 @@ export class AffiliatesListComponent implements OnInit {
     return this.planIncludes(affiliate, 'AFP');
   }
 
+  // ── Punto de certificado en la tabla ──────────────────────────────
+  // Verde: enviado. Naranja: el último envío por WhatsApp lo rechazó Meta
+  // (se revisa en Cargue de documentos). Rojo: no enviado.
+  private isWhatsappRejected(affiliate: AffiliateMember, field: CertFlag): boolean {
+    return !!affiliate.whatsappRejectedCerts?.includes(field);
+  }
+
+  certDotClass(affiliate: AffiliateMember, field: CertFlag): string {
+    if (this.isWhatsappRejected(affiliate, field)) return 'bg-orange-500';
+    return affiliate[field] ? 'bg-green-500' : 'bg-red-400';
+  }
+
+  certDotTitle(affiliate: AffiliateMember, field: CertFlag, label: string): string {
+    if (this.isWhatsappRejected(affiliate, field)) {
+      return `WhatsApp rechazó el último envío del certificado ${label}. Revisa el motivo en Cargue de documentos.`;
+    }
+    const sentDate = formatCertSentDate(affiliate.whatsappLastSentAt?.[field]);
+    if (sentDate) return `Certificado ${label} enviado por WhatsApp - ${sentDate}`;
+    return affiliate[field] ? `Certificado ${label} enviado por WhatsApp` : `Certificado ${label} no enviado por WhatsApp`;
+  }
+
   goToDocumentUploads(): void {
     this._router.navigate(['/afiliados/cargue-documentos']);
   }
@@ -623,6 +649,42 @@ export class AffiliatesListComponent implements OnInit {
   onEmailModalCancelled(): void {
     this.showSendEmailModal.set(false);
     this.showSendEmailObservationModal.set(false);
+    this.selectedAffiliate.set(null);
+  }
+
+  // ── Enviar a WhatsApp ─────────────────────────────────────────────
+  // Los certificados entran a la cola de "Cargue de documentos" (mismo
+  // permiso y mismo envío por la API de WhatsApp), solo que asociados
+  // directo a esta afiliación en vez de buscar la cédula en el nombre.
+  private static readonly DOCUMENT_UPLOADS_PATH = '/afiliados/cargue-documentos';
+
+  canSendWhatsapp(affiliate: AffiliateMember): boolean {
+    const hasCertificates = ['EPS', 'ARL', 'CCF', 'AFP'].some((token) => this.planIncludes(affiliate, token));
+    return hasCertificates && this._permission.can('create', AffiliatesListComponent.DOCUMENT_UPLOADS_PATH);
+  }
+
+  sendWhatsapp(affiliate: AffiliateMember): void {
+    if (
+      !this._permission.check(
+        'create',
+        AffiliatesListComponent.DOCUMENT_UPLOADS_PATH,
+        'Tu rol no tiene permiso para cargar documentos de afiliados.',
+      )
+    ) {
+      return;
+    }
+    this.selectedAffiliate.set(affiliate);
+    this.showSendWhatsappModal.set(true);
+  }
+
+  onWhatsappSent(): void {
+    this.showSendWhatsappModal.set(false);
+    this.selectedAffiliate.set(null);
+    this.loadAffiliates();
+  }
+
+  onWhatsappModalCancelled(): void {
+    this.showSendWhatsappModal.set(false);
     this.selectedAffiliate.set(null);
   }
 

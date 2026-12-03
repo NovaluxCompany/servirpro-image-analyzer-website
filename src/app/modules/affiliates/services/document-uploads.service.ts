@@ -28,6 +28,13 @@ export class DocumentUploadsService {
       .pipe(catchError(this.handleError));
   }
 
+  /** Límites del cargue masivo (DOCUMENT_UPLOAD_MAX_FILES en el backend). */
+  getLimits(): Observable<{ maxFilesPerBatch: number }> {
+    return this._http
+      .get<{ maxFilesPerBatch: number }>(`${this.baseUrl}/limits`, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
   list(filters: DocumentUploadFilters = {}): Observable<DocumentUploadListResponse> {
     let params = new HttpParams()
       .set('page', String(filters.page ?? 1))
@@ -56,6 +63,26 @@ export class DocumentUploadsService {
 
     return this._http
       .post<UploadBatchResponse>(this.baseUrl, formData, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleError));
+  }
+
+  /**
+   * "Enviar a WhatsApp" desde el menú del afiliado: un PDF por certificado.
+   * Entra a la misma cola que el cargue masivo; no hace falta que el nombre
+   * del archivo traiga la cédula porque ya va asociado a la afiliación.
+   */
+  uploadForAffiliation(
+    affiliationId: number,
+    files: { file: File; documentTypeId: number }[],
+  ): Observable<UploadBatchResponse> {
+    const formData = new FormData();
+    files.forEach(({ file, documentTypeId }) => {
+      formData.append('files', file);
+      formData.append('documentTypeIds', String(documentTypeId));
+    });
+
+    return this._http
+      .post<UploadBatchResponse>(`${this.baseUrl}/affiliation/${affiliationId}`, formData, { headers: this.getHeaders() })
       .pipe(catchError(this.handleError));
   }
 

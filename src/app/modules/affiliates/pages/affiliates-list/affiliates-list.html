@@ -423,6 +423,18 @@
                     </button>
                     }
 
+                    <!-- Enviar a WhatsApp: los certificados entran a la cola de Cargue de documentos -->
+                    @if (canSendWhatsapp(affiliate)) {
+                    <button type="button" (click)="sendWhatsapp(affiliate); closeDropdown()"
+                      class="flex items-center gap-2 w-full px-3 py-2 text-xs text-left text-emerald-700 hover:bg-emerald-50 transition-colors">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round"
+                          d="M21 11.5a8.38 8.38 0 01-.9 3.8 8.5 8.5 0 01-7.6 4.7 8.38 8.38 0 01-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 01-.9-3.8 8.5 8.5 0 014.7-7.6 8.38 8.38 0 013.8-.9h.5a8.48 8.48 0 018 8v.5z" />
+                      </svg>
+                      Enviar a WhatsApp
+                    </button>
+                    }
+
                     <!-- Subir a Siigo -->
                     @if (affiliate.siigoSyncStatus !== 'SUCCESS') {
                     <button type="button" (click)="syncToSiigo(affiliate); closeDropdown()"
@@ -547,8 +559,8 @@
               <td class="px-4 py-3 whitespace-nowrap">
   @if (planHasEps(affiliate) && affiliate.epsName && affiliate.epsName !== 'N/A') {
     <span class="inline-flex items-center gap-1 text-gray-700 whitespace-nowrap">
-      <span class="w-2.5 h-2.5 rounded-full" [class.bg-green-500]="affiliate.certEps" [class.bg-red-400]="!affiliate.certEps"
-        [title]="(affiliate.certEps ? 'Certificado EPS enviado por WhatsApp' : 'Certificado EPS no enviado por WhatsApp')"></span>
+      <span class="w-2.5 h-2.5 rounded-full" [ngClass]="certDotClass(affiliate, 'certEps')"
+        [title]="certDotTitle(affiliate, 'certEps', 'EPS')"></span>
       {{ affiliate.epsName }}
     </span>
   } @else {
@@ -565,8 +577,8 @@
               <td class="px-4 py-3 whitespace-nowrap">
                 @if (planHasArl(affiliate)) {
                   <span class="inline-flex items-center gap-1 text-gray-700 whitespace-nowrap">
-                    <span class="w-2.5 h-2.5 rounded-full" [class.bg-green-500]="affiliate.certArl" [class.bg-red-400]="!affiliate.certArl"
-        [title]="(affiliate.certArl ? 'Certificado ARL enviado por WhatsApp' : 'Certificado ARL no enviado por WhatsApp')"></span>
+                    <span class="w-2.5 h-2.5 rounded-full" [ngClass]="certDotClass(affiliate, 'certArl')"
+        [title]="certDotTitle(affiliate, 'certArl', 'ARL')"></span>
                     ARL {{ affiliate.arl }}
                   </span>
                 } @else {
@@ -578,8 +590,8 @@
               <td class="px-4 py-3 whitespace-nowrap">
                 @if (planHasCcf(affiliate) && affiliate.compensationBoxName && affiliate.compensationBoxName !== '-' && affiliate.compensationBoxName !== 'N/A') {
                   <span class="inline-flex items-center gap-1 text-gray-700 whitespace-nowrap">
-                    <span class="w-2.5 h-2.5 rounded-full" [class.bg-green-500]="affiliate.certCcf" [class.bg-red-400]="!affiliate.certCcf"
-        [title]="(affiliate.certCcf ? 'Certificado CCF enviado por WhatsApp' : 'Certificado CCF no enviado por WhatsApp')"></span>
+                    <span class="w-2.5 h-2.5 rounded-full" [ngClass]="certDotClass(affiliate, 'certCcf')"
+        [title]="certDotTitle(affiliate, 'certCcf', 'CCF')"></span>
                     {{ affiliate.compensationBoxName }}
                   </span>
                 } @else {
@@ -591,8 +603,8 @@
               <td class="px-4 py-3 whitespace-nowrap">
                 @if (planHasPension(affiliate) && affiliate.pensionName && affiliate.pensionName !== '-' && affiliate.pensionName !== 'N/A') {
                   <span class="inline-flex items-center gap-1 text-gray-700 whitespace-nowrap">
-                    <span class="w-2.5 h-2.5 rounded-full" [class.bg-green-500]="affiliate.certPension" [class.bg-red-400]="!affiliate.certPension"
-        [title]="(affiliate.certPension ? 'Certificado Pensión enviado por WhatsApp' : 'Certificado Pensión no enviado por WhatsApp')"></span>
+                    <span class="w-2.5 h-2.5 rounded-full" [ngClass]="certDotClass(affiliate, 'certPension')"
+        [title]="certDotTitle(affiliate, 'certPension', 'Pensión')"></span>
                     {{ affiliate.pensionName }}
                   </span>
                 } @else {
@@ -706,6 +718,9 @@
 
 <app-affiliate-send-email-observation-modal [isVisible]="showSendEmailObservationModal()" [affiliate]="selectedAffiliate()"
   (sent)="onEmailSent()" (cancelled)="onEmailModalCancelled()" />
+
+<app-affiliate-send-whatsapp-modal [isVisible]="showSendWhatsappModal()" [affiliate]="selectedAffiliate()"
+  (sent)="onWhatsappSent()" (cancelled)="onWhatsappModalCancelled()" />
 
 <app-incapacity-form-modal
   [isVisible]="showIncapacityModal()"
