@@ -142,6 +142,23 @@ export class TransactionsService {
       .pipe(catchError((error) => this.handleBlobError(error)));
   }
 
+  /**
+   * Recibo de pago en PDF (diseño del recibo físico de ServirPro). Solo existe
+   * para pagos correctos (aprobados y activos). Con `transactionAffiliateId`
+   * trae solo el de ese afiliado; sin él, uno por página para cada afiliado.
+   */
+  downloadPaymentReceipt(transactionId: string | number, transactionAffiliateId?: number): Observable<Blob> {
+    let params = new HttpParams();
+    if (transactionAffiliateId != null) params = params.set('transactionAffiliateId', transactionAffiliateId);
+    return this._http
+      .get(`${this.baseUrl}/${transactionId}/payment-receipt`, {
+        headers: this.getHeaders(),
+        params,
+        responseType: 'blob',
+      })
+      .pipe(catchError((error) => this.handleBlobError(error)));
+  }
+
   // Con responseType 'blob', un error 400 con cuerpo JSON (ej. "no hay resultados
   // para ese rango") llega como Blob en error.error, no como objeto parseado —
   // hay que leerlo como texto y parsearlo antes de poder mostrar el mensaje real.
