@@ -1,0 +1,317 @@
+<div class="min-h-screen p-6 bg-gray-50">
+  <div class="max-w-4xl mx-auto">
+
+    <!-- Header -->
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <div class="flex items-center gap-2">
+          <button type="button" (click)="goBack()" class="text-gray-400 hover:text-gray-600" title="Volver a Solicitudes WhatsApp">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <h1 class="text-3xl font-bold text-gray-900">Conexión WhatsApp</h1>
+        </div>
+        <p class="mt-1 text-sm text-gray-500">El número al que los asesores envían las afiliaciones</p>
+      </div>
+      <button type="button" (click)="loadStatus()" [disabled]="statusLoading()"
+        class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus:ring-4 focus:outline-none focus:ring-gray-200 disabled:opacity-50">
+        <svg class="w-4 h-4" [class.animate-spin]="statusLoading()" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+        </svg>
+        Actualizar
+      </button>
+    </div>
+
+    <!-- Estado -->
+    <section class="p-5 mb-4 bg-white border border-gray-200 shadow-sm rounded-2xl" data-testid="estado">
+      @if (statusError(); as error) {
+        <p class="text-sm text-red-700">{{ error }}</p>
+      } @else if (!status()) {
+        <div class="h-16 bg-gray-100 rounded-lg animate-pulse"></div>
+      } @else if (status(); as s) {
+        @if (s.unreadable) {
+          <div class="px-4 py-3 mb-4 text-sm text-red-800 border border-red-200 rounded-lg bg-red-50">
+            La conexión guardada no se puede leer: cambió la clave de cifrado del servidor (WHATSAPP_CREDENTIALS_KEY).
+            Hay que volver a conectar el número.
+          </div>
+        }
+
+        @if (s.connection; as c) {
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 class="text-xl font-bold text-gray-900">{{ c.displayPhoneNumber || 'Número ' + c.phoneNumberId }}</h2>
+                @if (s.live) {
+                  <span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-md"
+                    [class]="s.live.status === 'CONNECTED' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'">
+                    {{ liveStatusLabel(s.live.status) }}
+                  </span>
+                }
+                <span class="inline-flex px-2 py-0.5 text-xs font-semibold text-gray-700 bg-gray-100 rounded-md">
+                  {{ s.source === 'database' ? 'Conectado desde el panel' : 'Configurado en el servidor (.env)' }}
+                </span>
+              </div>
+              @if (c.verifiedName) { <p class="mt-1 text-sm text-gray-600">{{ c.verifiedName }}</p> }
+            </div>
+            @if (s.source === 'database' && canEdit()) {
+              @if (confirmDisconnect()) {
+                <div class="flex items-center gap-2">
+                  <span class="text-sm text-gray-600">¿Desconectar el número?</span>
+                  <button type="button" (click)="confirmDisconnect.set(false)" [disabled]="busy()"
+                    class="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">No</button>
+                  <button type="button" (click)="disconnect()" [disabled]="busy()"
+                    class="px-3 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50">Sí, desconectar</button>
+                </div>
+              } @else {
+                <button type="button" (click)="confirmDisconnect.set(true)"
+                  class="px-4 py-2 text-sm font-medium text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50">Desconectar</button>
+              }
+            }
+          </div>
+
+          <dl class="grid grid-cols-1 mt-4 text-sm gap-x-8 gap-y-2 sm:grid-cols-2">
+            <div class="flex justify-between gap-3"><dt class="text-gray-500">Id del número</dt><dd class="font-medium text-gray-900">{{ c.phoneNumberId || '—' }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-gray-500">Cuenta de WhatsApp Business</dt><dd class="font-medium text-gray-900">{{ c.wabaId || '—' }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-gray-500">Token guardado</dt><dd class="font-medium text-gray-900">{{ c.tokenHint || '—' }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-gray-500">Calidad según Meta</dt><dd class="font-medium text-gray-900">{{ qualityLabel(s.live?.qualityRating) }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-gray-500">Conectado el</dt><dd class="font-medium text-gray-900">{{ c.connectedAt ? (c.connectedAt | date:'dd/MM/yyyy HH:mm') : '—' }}</dd></div>
+            <div class="flex justify-between gap-3"><dt class="text-gray-500">Último mensaje recibido</dt><dd class="font-medium text-gray-900">{{ s.lastInboundAt ? (s.lastInboundAt | date:'dd/MM/yyyy HH:mm') : 'Ninguno todavía' }}</dd></div>
+          </dl>
+
+          @if (s.liveError) {
+            <div class="px-4 py-3 mt-4 text-sm border rounded-lg text-amber-900 border-amber-200 bg-amber-50">
+              <p class="font-semibold">Meta no respondió por este número con el token guardado.</p>
+              <p class="mt-1 break-words">{{ s.liveError }}</p>
+              <p class="mt-1">Si el token fue revocado o venció, genera uno nuevo y vuelve a conectar.</p>
+            </div>
+          }
+
+          @if (c.webhookMode === 'APP' && c.verifyToken) {
+            <div class="px-4 py-3 mt-4 text-sm border rounded-lg text-amber-900 border-amber-200 bg-amber-50">
+              <p class="font-semibold">Falta un paso en el panel de Meta</p>
+              <p class="mt-1">En la app de Meta → WhatsApp → Configuration, escribe estos dos valores y activa el campo <span class="font-semibold">messages</span>:</p>
+              <div class="mt-2 space-y-1.5">
+                <div class="flex items-center gap-2">
+                  <span class="w-32 text-xs text-amber-800 shrink-0">Callback URL</span>
+                  <code class="flex-1 min-w-0 px-2 py-1 text-xs break-all bg-white border rounded border-amber-200">{{ s.webhookUrl }}</code>
+                  <button type="button" (click)="copy(s.webhookUrl)" class="text-xs font-medium text-amber-900 underline">Copiar</button>
+                </div>
+                <div class="flex items-center gap-2">
+                  <span class="w-32 text-xs text-amber-800 shrink-0">Verify token</span>
+                  <code class="flex-1 min-w-0 px-2 py-1 text-xs break-all bg-white border rounded border-amber-200">{{ c.verifyToken }}</code>
+                  <button type="button" (click)="copy(c.verifyToken)" class="text-xs font-medium text-amber-900 underline">Copiar</button>
+                </div>
+              </div>
+            </div>
+          }
+        } @else {
+          <h2 class="text-lg font-semibold text-gray-900">No hay un número conectado</h2>
+          <p class="mt-1 text-sm text-gray-500">Los mensajes de los asesores no se están recibiendo. Conecta el número con el formulario de abajo.</p>
+        }
+
+        @if (!s.enabled) {
+          <div class="px-4 py-3 mt-4 text-sm text-red-800 border border-red-200 rounded-lg bg-red-50">
+            La recepción por WhatsApp está <span class="font-semibold">apagada</span> en el servidor
+            (WHATSAPP_INTAKE_ENABLED). Aunque haya un número conectado, los mensajes no se reciben.
+          </div>
+        }
+      }
+    </section>
+
+    <!-- Asistente -->
+    @if (status() && canEdit()) {
+    <section class="p-5 bg-white border border-gray-200 shadow-sm rounded-2xl" data-testid="asistente">
+      <h2 class="text-lg font-semibold text-gray-900">{{ status()?.source === 'database' ? 'Cambiar la conexión' : 'Conectar un número' }}</h2>
+      <p class="mt-1 text-sm text-gray-500">
+        Necesitas tres datos de Meta. El token y la clave se guardan cifrados en el servidor y no se vuelven a mostrar.
+      </p>
+
+      @if (blockers().length) {
+        <div class="px-4 py-3 mt-4 text-sm border rounded-lg text-amber-900 border-amber-200 bg-amber-50">
+          <p class="font-semibold">Antes de conectar hay que arreglar esto en el servidor:</p>
+          <ul class="mt-1 space-y-1 list-disc list-inside">
+            @for (blocker of blockers(); track blocker) { <li>{{ blocker }}</li> }
+          </ul>
+        </div>
+      }
+
+      <!-- 1. Credenciales -->
+      <div class="mt-6">
+        <h3 class="text-sm font-semibold text-gray-700">1. Datos de Meta</h3>
+        <div class="grid grid-cols-1 gap-4 mt-3 sm:grid-cols-2">
+          <div class="sm:col-span-2">
+            <label for="wa-token" class="block mb-1 text-xs font-medium text-gray-600">Token del usuario del sistema</label>
+            <input id="wa-token" [type]="showSecrets() ? 'text' : 'password'" [(ngModel)]="accessToken" autocomplete="off"
+              placeholder="EAAJ..."
+              class="w-full px-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 h-[38px]">
+            <p class="mt-1 text-xs text-gray-400">Business Settings → System users → Generate token, con los permisos whatsapp_business_messaging y whatsapp_business_management.</p>
+          </div>
+          <div>
+            <label for="wa-secret" class="block mb-1 text-xs font-medium text-gray-600">Clave secreta de la app</label>
+            <input id="wa-secret" [type]="showSecrets() ? 'text' : 'password'" [(ngModel)]="appSecret" autocomplete="off"
+              class="w-full px-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 h-[38px]">
+            <p class="mt-1 text-xs text-gray-400">App settings → Basic → App secret. Con ella se comprueba que cada mensaje viene de Meta.</p>
+          </div>
+          <div>
+            <label for="wa-waba" class="block mb-1 text-xs font-medium text-gray-600">Identificador de la cuenta de mensajes</label>
+            <input id="wa-waba" type="text" inputmode="numeric" [(ngModel)]="wabaId" autocomplete="off"
+              class="w-full px-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 h-[38px]">
+            <p class="mt-1 text-xs text-gray-400">En Meta: tu app → WhatsApp → API Setup (Configuración de la API). Antes se llamaba WhatsApp Business Account ID. No es el id de la app ni el del portafolio comercial.</p>
+          </div>
+          <div class="sm:col-span-2">
+            <label for="wa-phone-id" class="block mb-1 text-xs font-medium text-gray-600">Identificador de número de teléfono <span class="font-normal text-gray-400">(opcional)</span></label>
+            <input id="wa-phone-id" type="text" inputmode="numeric" [(ngModel)]="phoneNumberIdHint" autocomplete="off"
+              class="w-full px-3 text-sm border border-gray-300 rounded-lg sm:w-1/2 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 h-[38px]">
+            <p class="mt-1 text-xs text-gray-400">Está al lado del anterior en API Setup. Solo hace falta si al buscar Meta no lista los números de la cuenta.</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-3 mt-3">
+          <button type="button" (click)="findNumbers()" [disabled]="numbersLoading() || !credentialsReady()"
+            class="px-4 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50">
+            {{ numbersLoading() ? 'Consultando a Meta...' : 'Buscar números' }}
+          </button>
+          <label class="inline-flex items-center gap-2 text-xs text-gray-600">
+            <input type="checkbox" [checked]="showSecrets()" (change)="showSecrets.set(!showSecrets())" class="border-gray-300 rounded">
+            Mostrar el token y la clave
+          </label>
+        </div>
+      </div>
+
+      <!-- 2. Número -->
+      @if (numbers(); as list) {
+      <div class="pt-6 mt-6 border-t border-gray-100">
+        <h3 class="text-sm font-semibold text-gray-700">2. Número</h3>
+        @if (list.length === 0) {
+          <p class="mt-2 text-sm text-gray-500">La cuenta no tiene números todavía. Agrega uno.</p>
+        }
+        <div class="mt-3 space-y-2">
+          @for (number of list; track number.id) {
+            <label class="flex items-center gap-3 px-3 py-2.5 border rounded-lg cursor-pointer"
+              [class]="number.id === selectedNumberId() ? 'border-blue-600 bg-blue-50' : 'border-gray-200 hover:bg-gray-50'">
+              <input type="radio" name="wa-number" [checked]="number.id === selectedNumberId()" (change)="selectNumber(number)" class="text-blue-700 border-gray-300">
+              <span class="flex-1 min-w-0">
+                <span class="block text-sm font-medium text-gray-900">{{ number.displayPhoneNumber || number.id }}</span>
+                <span class="block text-xs text-gray-500">{{ number.verifiedName || 'Sin nombre' }} · id {{ number.id }}</span>
+              </span>
+              <span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-md"
+                [class]="number.verified || number.registered ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'">
+                {{ number.verified || number.registered ? 'Verificado' : 'Sin verificar' }}
+              </span>
+              <span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-md"
+                [class]="number.registered ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-700'">
+                {{ number.registered ? 'Registrado' : 'Sin registrar' }}
+              </span>
+            </label>
+          }
+        </div>
+
+        <!-- Verificación del número elegido -->
+        @if (selectedNumber(); as number) {
+          @if (!number.verified && !number.registered) {
+            <div class="px-4 py-3 mt-3 text-sm border border-gray-200 rounded-lg bg-gray-50">
+              <p class="text-gray-700">Este número no está verificado. Meta envía un código de 6 dígitos al número para comprobar que es de la empresa.</p>
+              <div class="flex flex-wrap items-center gap-2 mt-2">
+                <button type="button" (click)="requestCode('SMS')" [disabled]="busy()"
+                  class="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">Enviar código por SMS</button>
+                <button type="button" (click)="requestCode('VOICE')" [disabled]="busy()"
+                  class="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">Recibir una llamada</button>
+                @if (codeSentBy()) {
+                  <input type="text" inputmode="numeric" maxlength="7" [(ngModel)]="verificationCode" placeholder="Código" aria-label="Código de verificación"
+                    class="w-28 px-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 h-[38px]">
+                  <button type="button" (click)="verifyCode()" [disabled]="busy()"
+                    class="px-3 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50">Verificar</button>
+                }
+              </div>
+            </div>
+          }
+        }
+
+        <!-- Número nuevo -->
+        @if (showAddNumber()) {
+          <div class="px-4 py-3 mt-3 border border-gray-200 rounded-lg">
+            <p class="text-sm font-medium text-gray-700">Agregar un número a la cuenta</p>
+            <p class="mt-0.5 text-xs text-gray-500">No puede tener una cuenta activa en la app de WhatsApp o WhatsApp Business: hay que eliminarla antes.</p>
+            <div class="grid grid-cols-1 gap-3 mt-3 sm:grid-cols-4">
+              <div>
+                <label for="wa-cc" class="block mb-1 text-xs font-medium text-gray-600">Indicativo</label>
+                <input id="wa-cc" type="text" inputmode="numeric" maxlength="4" [(ngModel)]="newCountryCode"
+                  class="w-full px-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 h-[38px]">
+              </div>
+              <div>
+                <label for="wa-phone" class="block mb-1 text-xs font-medium text-gray-600">Número</label>
+                <input id="wa-phone" type="text" inputmode="numeric" [(ngModel)]="newPhoneNumber" placeholder="3001234567"
+                  class="w-full px-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 h-[38px]">
+              </div>
+              <div class="sm:col-span-2">
+                <label for="wa-name" class="block mb-1 text-xs font-medium text-gray-600">Nombre para mostrar</label>
+                <input id="wa-name" type="text" maxlength="100" [(ngModel)]="newVerifiedName" placeholder="Servirpro Afiliaciones"
+                  class="w-full px-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 h-[38px]">
+              </div>
+            </div>
+            <div class="flex justify-end gap-2 mt-3">
+              <button type="button" (click)="showAddNumber.set(false)" [disabled]="busy()"
+                class="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">Cancelar</button>
+              <button type="button" (click)="addNumber()" [disabled]="busy()"
+                class="px-3 py-2 text-sm font-medium text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50">Agregar número</button>
+            </div>
+          </div>
+        } @else {
+          <button type="button" (click)="showAddNumber.set(true)" class="mt-3 text-sm font-medium text-blue-700 hover:text-blue-900">
+            + Agregar un número nuevo a la cuenta
+          </button>
+        }
+      </div>
+
+      <!-- 3. Conectar -->
+      <div class="pt-6 mt-6 border-t border-gray-100">
+        <h3 class="text-sm font-semibold text-gray-700">3. Conectar</h3>
+        @if (!selectedNumber()) {
+          <p class="mt-2 text-sm text-gray-500">Elige un número.</p>
+        } @else {
+          @if (needsPin()) {
+            <div class="mt-3 max-w-md">
+              <label for="wa-pin" class="block mb-1 text-xs font-medium text-gray-600">PIN de 6 dígitos</label>
+              <input id="wa-pin" type="text" inputmode="numeric" maxlength="6" [(ngModel)]="pin" autocomplete="off"
+                class="w-32 px-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 h-[38px]">
+              <p class="mt-1 text-xs text-gray-400">
+                Queda como la verificación en dos pasos del número: guárdalo. Si el número ya tenía un PIN, es ese mismo.
+                Meta permite 10 intentos de registro cada 72 horas.
+              </p>
+            </div>
+          } @else {
+            <p class="mt-2 text-sm text-gray-500">El número ya está registrado en la Cloud API: no hace falta PIN.</p>
+          }
+          <button type="button" (click)="connect()" [disabled]="!canConnect()"
+            class="px-5 py-2 mt-3 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50">
+            {{ busy() ? 'Conectando...' : 'Conectar número' }}
+          </button>
+          @if (!canConnect() && !busy() && appSecret.trim().length < 16) {
+            <span class="ml-3 text-xs text-gray-500">Falta la clave secreta de la app.</span>
+          }
+        }
+      </div>
+      }
+
+      <!-- Resultado -->
+      @if (result(); as r) {
+      <div class="pt-6 mt-6 border-t border-gray-100" data-testid="resultado">
+        <h3 class="text-sm font-semibold text-gray-700">{{ r.connected ? 'Número conectado' : 'No se pudo conectar' }}</h3>
+        <ul class="mt-3 space-y-2">
+          @for (step of r.steps; track step.step) {
+            <li class="px-3 py-2 text-sm border rounded-lg" [class]="stepClass(step)">
+              <p><span class="font-semibold">{{ stepLabel(step) }}</span> · {{ stepStatusLabel(step) }}</p>
+              <p class="mt-0.5 break-words">{{ step.message }}</p>
+            </li>
+          }
+        </ul>
+        @if (r.connected && r.webhookMode === 'OVERRIDE') {
+          <p class="mt-3 text-sm text-gray-600">Para probar, escribe al número desde el WhatsApp de un asesor registrado y revisa Solicitudes WhatsApp.</p>
+        }
+      </div>
+      }
+    </section>
+    }
+  </div>
+</div>
