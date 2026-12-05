@@ -1,4 +1,4 @@
-import { Component, inject, input, output, OnInit, signal, effect, ViewChild, ElementRef } from '@angular/core';
+import { Component, inject, input, output, OnInit, signal, effect, untracked, ViewChild, ElementRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AffiliateMembersService } from '../../services/affiliate-members.service';
@@ -16,7 +16,36 @@ import {
   WhatsappCountryCode,
   WhatsappCountryOption,
 } from '../../utils/whatsapp-number.util';
-import { forkJoin, of, switchMap } from 'rxjs';
+import { Observable, forkJoin, of, switchMap } from 'rxjs';
+
+/** Datos con los que se puede abrir el formulario ya lleno (ver input `prefill`). */
+export interface AffiliateFormPrefill {
+  documentType?: string | null;
+  documentNumber?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  birthDate?: string | null;
+  gender?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  reference?: string | null;
+  observation?: string | null;
+  departmentCode?: string | null;
+  cityCode?: string | null;
+  planId?: number | null;
+  epsId?: number | null;
+  pensionId?: number | null;
+  compensationBoxId?: number | null;
+  arl?: number | null;
+  companyId?: number | null;
+  grouperId?: number | null;
+  originId?: number | null;
+  fidelizadorId?: number | null;
+  advisorId?: number | null;
+  /** Nombre del documento que el servidor adjuntará al crear (el PDF de la solicitud). */
+  attachedDocumentName?: string | null;
+}
 
 @Component({
   selector: 'app-affiliate-form-modal',
@@ -45,6 +74,18 @@ export class AffiliateFormModalComponent implements OnInit {
   mode = input<'create' | 'edit'>('create');
   affiliate = input<AffiliateMember | null>(null);
   existingAffiliates = input<AffiliateMember[]>([]);
+  /**
+   * Valores con los que arranca el formulario en modo creación. Lo usa el tab
+   * "Solicitudes WhatsApp" para abrirlo ya lleno con lo que se leyó de la
+   * solicitud; la persona revisa, completa y guarda.
+   */
+  prefill = input<AffiliateFormPrefill | null>(null);
+  /**
+   * Reemplaza la llamada de creación (POST /affiliates). Con una solicitud de
+   * WhatsApp el formulario se envía a su endpoint de aprobación, que crea el
+   * afiliado y le adjunta el PDF de la solicitud.
+   */
+  createFn = input<((dto: CreateAffiliateMemberDto) => Observable<AffiliateMember>) | null>(null);
 
   saved = output<void>();
   closed = output<void>();
@@ -225,7 +266,6 @@ export class AffiliateFormModalComponent implements OnInit {
           this.formReady.set(false);
           this.loadEditData(this.affiliate()!);
         } else {
-          this.loadCatalogs();
           // "Asesor" depende de "Fidelización": arranca vacío, igual que Municipio
           // arranca vacío hasta elegir Departamento (ver cities.set([]) más abajo).
           this.advisors.set([]);
@@ -262,6 +302,18 @@ export class AffiliateFormModalComponent implements OnInit {
             this.fileInputRef.nativeElement.value = '';
           }
           this.validateAffiliateType();
+
+          // Al final, con el formulario ya reiniciado. `untracked`: cambiar
+          // `prefill` con el modal abierto no debe reiniciar el formulario.
+          const prefill = untracked(() => this.prefill());
+          this.loadCatalogs$().subscribe({
+            // La precarga espera a los catálogos: los valueChanges de plan,
+            // ciudad y fidelizador necesitan sus listas para no borrar lo precargado.
+            next: () => {
+              if (prefill) this.applyPrefill(prefill);
+            },
+            error: () => this.catalogsLoading.set(false),
+          });
         }
       }
     });
@@ -415,6 +467,8 @@ export class AffiliateFormModalComponent implements OnInit {
 
   // El PDF es obligatorio para los afiliados INDEPENDIENTE y para la agrupadora GESTIÓN.
   get isDocumentRequired(): boolean {
+    // Una solicitud de WhatsApp ya trae su PDF: lo adjunta el servidor al crear.
+    if (this.prefill()?.attachedDocumentName) return false;
     return this.isIndependiente || this.isGestionGrouper;
   }
 
@@ -645,10 +699,68 @@ export class AffiliateFormModalComponent implements OnInit {
     );
   }
 
-  private loadCatalogs(): void {
-    this.loadCatalogs$().subscribe({
-      error: () => this.catalogsLoading.set(false),
+  /**
+   * Llena el formulario con los datos de una solicitud. Se llama con los
+   * catálogos ya cargados y respeta las dependencias entre campos: primero el
+   * tipo y el plan (que habilitan EPS/ARL/pensión/caja), después esos campos;
+   * el municipio cuando llegan los del departamento; el asesor cuando llegan
+   * los del fidelizador.
+   */
+  private applyPrefill(p: AffiliateFormPrefill): void {
+    const text = (value: string | null | undefined) => value ?? '';
+    const id = (value: number | null | undefined) => (value ? String(value) : '');
+
+    // Las dos secciones abiertas: lo que llega de una solicitud se revisa completo.
+    this.section2Open = true;
+
+    this.form.patchValue({
+      documentType: p.documentType || 'CC',
+      documentNumber: text(p.documentNumber),
+      firstName: text(p.firstName),
+      lastName: text(p.lastName),
+      birthDate: text(p.birthDate),
+      gender: text(p.gender),
+      phone: text(p.phone),
+      email: text(p.email),
+      address: text(p.address),
+      reference: text(p.reference),
+      observation: text(p.observation),
     });
+
+    const plan = this.plans().find((item) => String(item.id) === id(p.planId));
+    if (plan) {
+      if (plan.affiliateType) this.form.get('affiliateType')?.setValue(plan.affiliateType);
+      this.form.get('planId')?.setValue(String(plan.id));
+      this.form.patchValue({
+        epsId: id(p.epsId),
+        pensionId: id(p.pensionId),
+        compensationBoxId: id(p.compensationBoxId),
+        arl: p.arl ?? null,
+      });
+    }
+    this.form.patchValue({
+      companyId: id(p.companyId),
+      grouperId: id(p.grouperId),
+      originId: p.originId ?? null,
+    });
+
+    if (p.departmentCode) {
+      this.form.get('departmentCode')?.setValue(p.departmentCode, { emitEvent: false });
+      this.citiesLoading.set(true);
+      this._service.getCitiesByDepartment(p.departmentCode).subscribe((cities) => {
+        this.cities.set(cities);
+        this.citiesLoading.set(false);
+        if (p.cityCode) this.form.get('cityCode')?.setValue(p.cityCode);
+      });
+    }
+
+    if (p.fidelizadorId) {
+      this.form.get('fidelizadorId')?.setValue(id(p.fidelizadorId), { emitEvent: false });
+      this.loadAdvisorsForFidelizador(p.fidelizadorId).subscribe(() => {
+        if (p.advisorId) this.form.get('advisorId')?.setValue(id(p.advisorId));
+      });
+    }
+
   }
 
   // "Asesor" depende de "Fidelización" igual que Municipio depende de
@@ -1049,10 +1161,13 @@ export class AffiliateFormModalComponent implements OnInit {
       ...(this.isEdit ? {} : { isNew: true }),
     };
 
+    const customCreate = this.createFn();
     const obs =
       this.isEdit && this.affiliate()?.id
         ? this._service.updateAffiliate(this.affiliate()!.id!, dto)
-        : this._service.createAffiliate(dto);
+        : customCreate
+          ? customCreate(dto)
+          : this._service.createAffiliate(dto);
 
     obs.subscribe({
       next: (result: any) => {

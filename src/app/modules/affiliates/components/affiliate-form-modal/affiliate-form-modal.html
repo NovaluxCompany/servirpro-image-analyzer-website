@@ -596,6 +596,13 @@
                 </div>
                 }
 
+                @if (prefill()?.attachedDocumentName; as attachedName) {
+                <p class="mb-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                  El PDF de la solicitud (<span class="font-semibold">{{ attachedName }}</span>) se adjunta
+                  automáticamente al crear el afiliado. Aquí puedes agregar otros documentos si hace falta.
+                </p>
+                }
+
                 <!-- Zona de carga: siempre es el botón para agregar (más) archivos -->
                 <label
                   class="relative mt-1 flex items-center justify-center gap-2 border-2 border-dashed rounded-xl px-4 py-3 transition-colors cursor-pointer hover:bg-gray-100"
