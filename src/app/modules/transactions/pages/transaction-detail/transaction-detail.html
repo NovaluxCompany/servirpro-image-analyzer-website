@@ -178,9 +178,23 @@
           <!-- Afiliados -->
           <div class="p-6 bg-white border border-gray-200 rounded-lg shadow-sm">
             <div class="flex items-center justify-between mb-4">
-              <h2 class="text-xl font-semibold text-gray-900">
-                Afiliados ({{ transaction()!.affiliates.length }})
-              </h2>
+              <div>
+                <h2 class="text-xl font-semibold text-gray-900">
+                  Afiliados ({{ transaction()!.affiliates.length }})
+                </h2>
+                @if (canDownloadReceipt && transaction()!.affiliates.length > 1) {
+                  <button
+                    type="button"
+                    (click)="downloadReceipt()"
+                    [disabled]="downloadingReceipt() !== null"
+                    title="Un recibo por afiliado, cada uno en su página"
+                    class="mt-2 inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                    {{ downloadingReceipt() === 'all' ? 'Generando...' : 'Descargar todos los recibos' }}
+                  </button>
+                }
+              </div>
               <div class="text-sm">
                 <p class="text-gray-500">Realizado por</p>
                 @if (transaction()!.createdByUser) {
@@ -211,9 +225,23 @@
                 <div class="p-4 border border-gray-200 rounded-lg">
                   <div class="flex items-start justify-between mb-2">
                     <h3 class="font-semibold text-gray-900">{{ affiliate.fullName }}</h3>
-                    <span class="px-2 py-1 text-xs font-medium text-gray-700 bg-gray-100 rounded">
-                      {{ affiliate.type }} {{ affiliate.idNumber }}
-                    </span>
+                    <div class="flex items-center gap-2">
+                      <span class="px-2 py-1 text-xs font-medium text-gray-700 bg-gray-100 rounded">
+                        {{ affiliate.type }} {{ affiliate.idNumber }}
+                      </span>
+                      @if (canDownloadReceipt && affiliate.affiliationId) {
+                        <button
+                          type="button"
+                          (click)="downloadReceipt(affiliate)"
+                          [disabled]="downloadingReceipt() !== null"
+                          title="Descargar el recibo de pago de este afiliado"
+                          class="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-green-700 bg-green-50 border border-green-200 rounded hover:bg-green-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                          {{ downloadingReceipt() === affiliate.affiliationId ? 'Generando...' : 'Recibo' }}
+                        </button>
+                      }
+                    </div>
                   </div>
 
                   <div class="grid grid-cols-2 gap-3 text-sm">

@@ -55,6 +55,8 @@ export interface RawInactivationAffiliateRow {
   amountsMatch?: boolean | string | number | null;
   amount_match?: boolean | string | number | null;
   amounts_match?: boolean | string | number | null;
+  is_new_transaction?: boolean | string | number | null;
+  isNewTransaction?: boolean | string | number | null;
 }
 
 export interface RawAffiliateTransactionRow {

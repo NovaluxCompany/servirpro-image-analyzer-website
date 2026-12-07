@@ -1,5 +1,8 @@
 export interface Affiliate {
   _id?: string;
+  // Id de la fila transaction_affiliates (el backend lo manda como
+  // affiliationId). Con él se descarga el recibo de pago de este afiliado.
+  affiliationId?: number;
   type: string;
   idNumber: string;
   fullName: string;

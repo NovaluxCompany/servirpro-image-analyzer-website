@@ -346,6 +346,9 @@ export class DeactivateAffiliatesService {
       lastPayment: row.last_payment ?? row.lastPayment ?? null,
       amountsMatch: this.toBoolean(row.amountsMatch ?? row.amount_match ?? row.amounts_match),
       pension: row.pension ?? undefined,
+      isNewTransaction: includePaymentFields
+        ? this.toBoolean(row.is_new_transaction ?? row.isNewTransaction)
+        : undefined,
     };
   }
 

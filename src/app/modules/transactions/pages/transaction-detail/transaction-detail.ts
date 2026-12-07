@@ -7,6 +7,8 @@ import { TransactionsService } from '../../services/transactions.service';
 import { DEACTIVATION_REASON_LABELS, DEACTIVATION_REASON_MESSAGES, Transaction } from '../../interfaces/transaction.interface';
 import { TransactionStatusBadgeComponent } from '../../components/transaction-status-badge/transaction-status-badge';
 import { ReceiptsTableComponent } from '../../components/receipts-table/receipts-table';
+import { ToastService } from '../../../../core/service/toast.service';
+import { Affiliate } from '../../interfaces/affiliate.interface';
 
 @Component({
   selector: 'app-transaction-detail',
@@ -18,6 +20,7 @@ export class TransactionDetailComponent implements OnDestroy {
   private _transactionsService = inject(TransactionsService);
   private _route = inject(ActivatedRoute);
   private _router = inject(Router);
+  private _toastService = inject(ToastService);
 
   transaction = signal<Transaction | null>(null);
   isLoading = signal(true);
@@ -32,6 +35,9 @@ export class TransactionDetailComponent implements OnDestroy {
   failedImages = signal<ReadonlySet<string>>(new Set());
   modalImageLoaded = signal(false);
   modalImageFailed = signal(false);
+
+  // Recibo que se está descargando: id del afiliado, 'all' para todos, o null.
+  downloadingReceipt = signal<number | 'all' | null>(null);
 
   private pollingSubscription?: Subscription;
 
@@ -165,6 +171,39 @@ export class TransactionDetailComponent implements OnDestroy {
       label: DEACTIVATION_REASON_LABELS[reason] ?? reason,
       message: DEACTIVATION_REASON_MESSAGES[reason] ?? '',
     };
+  }
+
+  /** El recibo solo existe cuando el pago quedó correcto: aprobado y activo. */
+  get canDownloadReceipt(): boolean {
+    const tx = this.transaction();
+    return !!tx && tx.isApproved === true && tx.isActive !== false;
+  }
+
+  downloadReceipt(affiliate?: Affiliate): void {
+    const tx = this.transaction();
+    if (!tx || this.downloadingReceipt() !== null) return;
+    const affiliateId = affiliate?.affiliationId;
+    this.downloadingReceipt.set(affiliateId ?? 'all');
+
+    this._transactionsService.downloadPaymentReceipt(tx.id ?? tx._id, affiliateId).subscribe({
+      next: (blob) => {
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = affiliate
+          ? `recibo-pago-${tx.id ?? tx._id}-${affiliate.idNumber}.pdf`
+          : `recibos-pago-${tx.id ?? tx._id}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
+        this.downloadingReceipt.set(null);
+      },
+      error: (error) => {
+        this.downloadingReceipt.set(null);
+        this._toastService.showError(error?.message ?? 'No se pudo descargar el recibo.');
+      },
+    });
   }
 
   getTotalPrice(): number {
