@@ -34,6 +34,14 @@ import {
   MIN_PAGE_SIZE,
 } from '../../../../shared/components/page-size-control/page-size-control';
 import { TableScrollComponent } from '../../../../shared/components/table-scroll/table-scroll';
+import {
+  ReviewRow,
+  aiFieldLabel,
+  buildReviewSummary,
+  isWarning,
+  noticeHelp,
+} from '../../utils/affiliation-request-review.util';
+import { AffiliateReviewNotes } from '../../components/affiliate-form-modal/affiliate-form-modal';
 
 const AUTO_REFRESH_INTERVAL_MS = 20_000;
 
@@ -150,49 +158,35 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
   /** Archivos (fotos y PDF) de la solicitud abierta. */
   detailFiles = computed(() => (this.detail()?.messages ?? []).filter((m) => m.isMedia));
 
-  // Con `?? []`: una solicitud que falló antes de leer no trae estos bloques.
-  detailUncertainFields = computed(() => this.detail()?.parsedData?.uncertainFields ?? []);
+  // Con `?? []`: una solicitud que falló antes de leer no trae este bloque.
   detailBeneficiaries = computed(() => this.detail()?.documentsData?.beneficiaries ?? []);
 
-  /** Novedades que requieren atención primero; las informativas al final. */
-  detailObservations = computed(() =>
-    [...(this.detail()?.observations ?? [])].sort(
-      (a, b) => Number(this.isInfo(a)) - Number(this.isInfo(b)),
-    ),
-  );
+  /** Novedades que hay que resolver antes de crear el afiliado. */
+  pendingNotices = computed(() => (this.detail()?.observations ?? []).filter(isWarning));
+  /** Novedades que solo informan. */
+  infoNotices = computed(() => (this.detail()?.observations ?? []).filter((o) => !isWarning(o)));
+  showInfoNotices = signal(false);
+  showHistory = signal(false);
 
-  /** Datos leídos, ya con los nombres de catálogo, para mostrarlos en una tabla. */
-  detailRows = computed<Array<{ label: string; value: string }>>(() => {
+  /** Datos del afiliado con su estado (leído, falta, dudoso) y de dónde salieron. */
+  reviewSummary = computed(() => {
     const d = this.detail();
-    if (!d) return [];
-    const p = d.proposedData;
-    const m = d.parsedData;
-    const holder = d.documentsData?.holder ?? null;
-    const sex = p?.gender ?? (holder?.sex === 'M' ? 'MASCULINO' : holder?.sex === 'F' ? 'FEMENINO' : null);
-    const arl = p?.arl ?? m?.arlRisk ?? null;
-    const rows: Array<[string, string | number | null | undefined]> = [
-      ['Documento', [p?.documentType ?? m?.documentType, p?.documentNumber ?? m?.documentNumber].filter(Boolean).join(' ')],
-      ['Nombre', p?.fullName ?? m?.fullName ?? this.personName(holder)],
-      ['Fecha de nacimiento', this.formatDay(p?.birthDate ?? holder?.birthDate)],
-      ['Sexo', sex === 'MASCULINO' ? 'Hombre' : sex === 'FEMENINO' ? 'Mujer' : null],
-      ['Plan', d.planName],
-      ['Tipo', p?.affiliateType ?? m?.affiliateType],
-      ['EPS', d.epsName],
-      ['Pensión', d.pensionName],
-      ['Caja de compensación', d.compensationBoxName],
-      ['Riesgo ARL', arl],
-      ['Ciudad', d.cityName ?? [m?.cityText, m?.departmentText].filter(Boolean).join(', ')],
-      ['Referencia', p?.reference ?? m?.reference],
-      ['Teléfono', p?.phone ?? m?.phone],
-      ['Correo', p?.email ?? m?.email],
-      ['Dirección', p?.address ?? m?.address],
-      ['Categoría', d.category],
-      ['Agrupadora propuesta', d.grouperName],
-    ];
-    return rows.map(([label, value]) => ({
-      label,
-      value: value === null || value === undefined || value === '' ? '—' : String(value),
-    }));
+    return d
+      ? buildReviewSummary(d)
+      : { rows: [] as ReviewRow[], missing: [] as string[], doubtful: [] as string[] };
+  });
+
+  /** Lo que el formulario muestra arriba al abrirse desde la solicitud. */
+  reviewNotes = computed<AffiliateReviewNotes | null>(() => {
+    const d = this.detail();
+    if (!d) return null;
+    const { missing, doubtful } = this.reviewSummary();
+    // Las novedades de datos ya quedan dichas en "falta" y "revisar".
+    const covered = ['DATOS_FALTANTES', 'DATOS_DUDOSOS_MENSAJE', 'DATOS_FALTANTES_MENSAJE'];
+    const notes = this.pendingNotices()
+      .filter((o) => !covered.includes(o.code))
+      .map((o) => noticeHelp(o).how ?? noticeHelp(o).title);
+    return { requestId: d.id, missing, doubtful, notes: [...new Set(notes)] };
   });
 
   /**
@@ -484,8 +478,31 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
     return status === 'RECIBIDA' || status === 'PROCESANDO';
   }
 
-  isInfo(observation: AffiliationRequestObservation): boolean {
-    return observation.severity === 'info';
+  noticeTitle(observation: AffiliationRequestObservation): string {
+    return noticeHelp(observation).title;
+  }
+
+  noticeHow(observation: AffiliationRequestObservation): string | null {
+    return noticeHelp(observation).how;
+  }
+
+  /**
+   * El detalle de la novedad. Para los datos dudosos se arma aquí con los
+   * nombres en español: la lectura con IA los entrega como "plan_id".
+   */
+  noticeDetail(observation: AffiliationRequestObservation): string | null {
+    if (observation.code === 'DATOS_DUDOSOS_MENSAJE') {
+      const labels = [
+        ...new Set((this.detail()?.parsedData?.uncertainFields ?? []).map(aiFieldLabel)),
+      ];
+      return labels.length ? `Revisar: ${labels.join(', ')}.` : null;
+    }
+    // Sin ayuda específica el título ya es el mensaje: no se repite.
+    return noticeHelp(observation).title === observation.message ? null : observation.message;
+  }
+
+  rowStateLabel(row: ReviewRow): string {
+    return row.state === 'missing' ? 'Falta' : row.state === 'doubtful' ? 'Revisar' : '';
   }
 
   isImage(message: AffiliationRequestMessage): boolean {
