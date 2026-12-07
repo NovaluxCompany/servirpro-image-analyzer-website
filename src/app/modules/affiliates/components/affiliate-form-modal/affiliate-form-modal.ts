@@ -18,6 +18,20 @@ import {
 } from '../../utils/whatsapp-number.util';
 import { Observable, forkJoin, of, switchMap } from 'rxjs';
 
+/**
+ * Lo que hay que mirar al crear el afiliado desde una solicitud de WhatsApp:
+ * se muestra arriba del formulario.
+ */
+export interface AffiliateReviewNotes {
+  requestId: number;
+  /** Campos obligatorios que no se pudieron leer. */
+  missing: string[];
+  /** Campos que la IA leyó con duda. */
+  doubtful: string[];
+  /** Otras indicaciones (agrupadora, fondo de pensiones...). */
+  notes: string[];
+}
+
 /** Datos con los que se puede abrir el formulario ya lleno (ver input `prefill`). */
 export interface AffiliateFormPrefill {
   documentType?: string | null;
@@ -80,6 +94,8 @@ export class AffiliateFormModalComponent implements OnInit {
    * solicitud; la persona revisa, completa y guarda.
    */
   prefill = input<AffiliateFormPrefill | null>(null);
+  /** Qué falta o hay que revisar; solo se usa al abrirse desde una solicitud. */
+  reviewNotes = input<AffiliateReviewNotes | null>(null);
   /**
    * Reemplaza la llamada de creación (POST /affiliates). Con una solicitud de
    * WhatsApp el formulario se envía a su endpoint de aprobación, que crea el
