@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Observable, Subject, debounceTime, map } from 'rxjs';
 import { AffiliationRequestsService } from '../../services/affiliation-requests.service';
+import { AffiliateMembersService } from '../../services/affiliate-members.service';
+import { Plan } from '../../interfaces/catalog.interface';
 import {
   AffiliationRequestDetail,
   AffiliationRequestFileRead,
@@ -148,6 +150,7 @@ const SIDE_LABELS: Record<AffiliationRequestFileRead['side'], string> = {
 export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
   private _service = inject(AffiliationRequestsService);
   private _toast = inject(ToastService);
+  private _members = inject(AffiliateMembersService);
   private _router = inject(Router);
   private _configGeneralService = inject(ConfigGeneralService);
   private _permission = inject(PermissionService);
@@ -202,6 +205,20 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
   infoNotices = computed(() => (this.detail()?.observations ?? []).filter((o) => !isWarning(o)));
   showInfoNotices = signal(false);
   showHistory = signal(false);
+
+  // ---- Reingreso: se reactiva el afiliado que ya existe en vez de crear uno
+  reentry = computed(() => this.detail()?.proposedData?.reentry ?? null);
+  /** Solo se puede reactivar si se encontró la afiliación y está inactiva. */
+  canReactivate = computed(() => {
+    const r = this.reentry();
+    return !!r?.affiliationId && r.isActive === false;
+  });
+  /** Planes dependientes, para corregir el plan antes de reactivar. */
+  reentryPlans = signal<Plan[]>([]);
+  reentryPlanId: number | null = null;
+  reentryReference = '';
+  reentryProfession = '';
+  confirmReactivate = signal(false);
   /** Historial como línea de tiempo (más reciente abajo) y su resumen en una línea. */
   timeline = computed(() => buildTimeline(this.detail()?.events ?? []));
   timelineSummary = computed(() => {
@@ -379,6 +396,7 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
         if (silent && this.detail()?.id !== id) return;
         this.detail.set(detail);
         this.detailLoading.set(false);
+        if (!silent) this.prepareReentry();
       },
       error: (err) => {
         if (!silent) this._toast.showError(err.message ?? 'No se pudo abrir la solicitud.');
@@ -416,6 +434,59 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
 
   onFormClosed(): void {
     this.showFormModal.set(false);
+  }
+
+  /** Valores iniciales de lo que se puede corregir antes de reactivar. */
+  private prepareReentry(): void {
+    const p = this.detail()?.proposedData;
+    this.confirmReactivate.set(false);
+    if (!p?.reentry) return;
+    this.reentryPlanId = p.planId ?? p.reentry.currentPlanId ?? null;
+    this.reentryReference = p.reference ?? '';
+    this.reentryProfession = p.occupation ?? '';
+    if (!this.reentryPlans().length) {
+      this._members.getPlans().subscribe({
+        next: (plans) =>
+          this.reentryPlans.set(
+            plans.filter((plan) => (plan.affiliateType ?? 'DEPENDIENTE') === 'DEPENDIENTE'),
+          ),
+        error: () => this.reentryPlans.set([]),
+      });
+    }
+  }
+
+  reentryPlanName(): string {
+    const id = this.reentryPlanId;
+    return this.reentryPlans().find((plan) => Number(plan.id) === id)?.name ?? this.detail()?.planName ?? '';
+  }
+
+  isReentryItem(item: AffiliationRequestListItem): boolean {
+    return item.isReentry ?? /\bre[\s-]?ingreso\b/i.test(item.textPreview ?? '');
+  }
+
+  reactivate(): void {
+    const d = this.detail();
+    if (!d || !this.canReactivate()) return;
+    this.actionLoading.set(true);
+    this._service
+      .reactivate(d.id, {
+        planId: this.reentryPlanId ?? undefined,
+        reference: this.reentryReference.trim() || undefined,
+        profession: this.reentryProfession.trim() || undefined,
+      })
+      .subscribe({
+        next: () => {
+          this._toast.showSuccess('Afiliado reactivado.');
+          this.actionLoading.set(false);
+          this.confirmReactivate.set(false);
+          this.refresh();
+          this.loadDetail(d.id);
+        },
+        error: (err) => {
+          this._toast.showError(err.message ?? 'No se pudo reactivar el afiliado.');
+          this.actionLoading.set(false);
+        },
+      });
   }
 
   confirmReject(): void {
@@ -484,8 +555,9 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
       email: p?.email ?? m?.email,
       address: p?.address ?? m?.address,
       reference: p?.reference ?? m?.reference,
-      // El afiliado no tiene campo de cargo: va en la observación.
-      observation: [`Solicitud por WhatsApp #${d.id}.`, cargo && `Cargo: ${cargo}.`].filter(Boolean).join(' '),
+      observation: `Solicitud por WhatsApp #${d.id}`,
+      // El cargo es la profesión del afiliado.
+      profession: cargo ?? null,
       departmentCode: p?.departmentCode ?? m?.departmentCode,
       cityCode: p?.cityCode ?? m?.cityCode,
       planId: p?.planId ?? m?.planId,
