@@ -15,7 +15,7 @@ import { IncapacityFormModalComponent } from '../../../incapacities/components/i
 import { ToastService } from '../../../../core/service/toast.service';
 import { PermissionService } from '../../../../core/service/permission.service';
 import { INCAPACITIES_MENU_PATH } from '../../../incapacities/incapacities.routes';
-import { DOCUMENT_UPLOADS_MENU_PATH } from '../../affiliates.routes';
+import { AFFILIATION_REQUESTS_MENU_PATH, DOCUMENT_UPLOADS_MENU_PATH } from '../../affiliates.routes';
 import { ConfigGeneralService } from '../../../../core/service/config-general.service';
 import { SearchableSelectComponent, SelectOption } from '../../../../shared/components/searchable-select/searchable-select';
 import { PageSizeControlComponent, REGISTROS_POR_PAGINA_KEY, MIN_PAGE_SIZE } from '../../../../shared/components/page-size-control/page-size-control';
@@ -372,6 +372,11 @@ export class AffiliatesListComponent implements OnInit {
     return this._permission.can('view', DOCUMENT_UPLOADS_MENU_PATH);
   }
 
+  /** El botón de Solicitudes WhatsApp solo se muestra si el rol tiene acceso a ese menú. */
+  canViewAffiliationRequests(): boolean {
+    return this._permission.can('view', AFFILIATION_REQUESTS_MENU_PATH);
+  }
+
   onIncapacityModalClosed(): void {
     this.showIncapacityModal.set(false);
   }
@@ -621,6 +626,10 @@ export class AffiliatesListComponent implements OnInit {
 
   goToDocumentUploads(): void {
     this._router.navigate(['/afiliados/cargue-documentos']);
+  }
+
+  goToAffiliationRequests(): void {
+    this._router.navigate(['/afiliados/solicitudes-whatsapp']);
   }
 
   sendEmail(affiliate: AffiliateMember): void {

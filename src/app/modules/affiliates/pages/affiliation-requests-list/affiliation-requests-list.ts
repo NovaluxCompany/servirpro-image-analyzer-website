@@ -1,0 +1,608 @@
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { Observable, Subject, debounceTime, map } from 'rxjs';
+import { AffiliationRequestsService } from '../../services/affiliation-requests.service';
+import {
+  AffiliationRequestDetail,
+  AffiliationRequestFileRead,
+  AffiliationRequestListItem,
+  AffiliationRequestMessage,
+  AffiliationRequestObservation,
+  AffiliationRequestPerson,
+  AffiliationRequestStage,
+  AffiliationRequestStatus,
+  AffiliationRequestSummary,
+} from '../../interfaces/affiliation-request.interface';
+import { AffiliateMember, CreateAffiliateMemberDto } from '../../interfaces/affiliate-member.interface';
+import {
+  AffiliateFormModalComponent,
+  AffiliateFormPrefill,
+} from '../../components/affiliate-form-modal/affiliate-form-modal';
+import { ToastService } from '../../../../core/service/toast.service';
+import { ConfigGeneralService } from '../../../../core/service/config-general.service';
+import { PermissionService } from '../../../../core/service/permission.service';
+import {
+  AFFILIATION_REQUESTS_MENU_PATH,
+  WHATSAPP_CONNECTION_MENU_PATH,
+} from '../../affiliates.routes';
+import {
+  PageSizeControlComponent,
+  REGISTROS_POR_PAGINA_KEY,
+  MIN_PAGE_SIZE,
+} from '../../../../shared/components/page-size-control/page-size-control';
+import { TableScrollComponent } from '../../../../shared/components/table-scroll/table-scroll';
+import {
+  ReviewRow,
+  aiFieldLabel,
+  buildReviewSummary,
+  isWarning,
+  noticeHelp,
+} from '../../utils/affiliation-request-review.util';
+import { AffiliateReviewNotes } from '../../components/affiliate-form-modal/affiliate-form-modal';
+import {
+  TimelineTone,
+  buildTimeline,
+  summarizeTimeline,
+} from '../../utils/affiliation-request-timeline.util';
+
+const AUTO_REFRESH_INTERVAL_MS = 20_000;
+
+interface StatusTab {
+  key: string;
+  label: string;
+  /** Color del punto de la pestaña. */
+  dot: string;
+  /** Vacío = todas. */
+  statuses: AffiliationRequestStatus[];
+}
+
+const TABS: StatusTab[] = [
+  { key: 'review', label: 'Por revisar', dot: 'bg-amber-500', statuses: ['PENDIENTE_REVISION'] },
+  { key: 'failed', label: 'Con error', dot: 'bg-red-500', statuses: ['FALLIDA'] },
+  { key: 'processing', label: 'En proceso', dot: 'bg-blue-500', statuses: ['RECIBIDA', 'PROCESANDO'] },
+  { key: 'created', label: 'Creadas', dot: 'bg-emerald-500', statuses: ['CREADA_AUTO', 'CREADA'] },
+  { key: 'rejected', label: 'Rechazadas', dot: 'bg-gray-400', statuses: ['RECHAZADA'] },
+  { key: 'all', label: 'Todas', dot: 'bg-gray-300', statuses: [] },
+];
+
+const STATUS_LABELS: Record<AffiliationRequestStatus, string> = {
+  RECIBIDA: 'Recibida',
+  PROCESANDO: 'Procesando',
+  PENDIENTE_REVISION: 'Por revisar',
+  CREADA_AUTO: 'Creada automáticamente',
+  CREADA: 'Creada',
+  RECHAZADA: 'Rechazada',
+  FALLIDA: 'Con error',
+};
+
+const STATUS_CLASSES: Record<AffiliationRequestStatus, string> = {
+  RECIBIDA: 'bg-gray-100 text-gray-700',
+  PROCESANDO: 'bg-blue-100 text-blue-800',
+  PENDIENTE_REVISION: 'bg-amber-100 text-amber-800',
+  CREADA_AUTO: 'bg-emerald-100 text-emerald-800',
+  CREADA: 'bg-emerald-100 text-emerald-800',
+  RECHAZADA: 'bg-gray-200 text-gray-700',
+  FALLIDA: 'bg-red-100 text-red-800',
+};
+
+/** Franja de color a la izquierda de cada fila de la bandeja. */
+const STATUS_ACCENTS: Record<AffiliationRequestStatus, string> = {
+  RECIBIDA: 'border-l-blue-400',
+  PROCESANDO: 'border-l-blue-400',
+  PENDIENTE_REVISION: 'border-l-amber-400',
+  CREADA_AUTO: 'border-l-emerald-400',
+  CREADA: 'border-l-emerald-400',
+  RECHAZADA: 'border-l-gray-300',
+  FALLIDA: 'border-l-red-500',
+};
+
+const STATUS_DOTS: Record<AffiliationRequestStatus, string> = {
+  RECIBIDA: 'bg-blue-500',
+  PROCESANDO: 'bg-blue-500',
+  PENDIENTE_REVISION: 'bg-amber-500',
+  CREADA_AUTO: 'bg-emerald-500',
+  CREADA: 'bg-emerald-500',
+  RECHAZADA: 'bg-gray-400',
+  FALLIDA: 'bg-red-500',
+};
+
+const TONE_CLASSES: Record<TimelineTone, { dot: string; ring: string; text: string }> = {
+  neutral: { dot: 'bg-gray-400', ring: 'ring-gray-100', text: 'text-gray-700' },
+  success: { dot: 'bg-emerald-500', ring: 'ring-emerald-100', text: 'text-gray-800' },
+  warning: { dot: 'bg-amber-500', ring: 'ring-amber-100', text: 'text-gray-800' },
+  danger: { dot: 'bg-red-500', ring: 'ring-red-100', text: 'text-red-800' },
+  info: { dot: 'bg-blue-500', ring: 'ring-blue-100', text: 'text-gray-800' },
+};
+
+const STAGE_LABELS: Record<AffiliationRequestStage, string> = {
+  MEDIOS: 'Descarga de archivos',
+  LECTURA_MENSAJE: 'Lectura del mensaje',
+  LECTURA_DOCUMENTOS: 'Lectura de documentos',
+  PDF: 'Armado del PDF',
+  VALIDACION_EXTERNA: 'Consulta ADRES / RUAF',
+  REGLAS: 'Reglas de agrupadora',
+  DECISION: 'Decisión',
+};
+
+const SIDE_LABELS: Record<AffiliationRequestFileRead['side'], string> = {
+  FRONT: 'Frente',
+  BACK: 'Reverso',
+  BOTH: 'Ambas caras',
+  OTHER: 'Otro',
+};
+
+@Component({
+  selector: 'app-affiliation-requests-list',
+  standalone: true,
+  imports: [
+    CommonModule,
+    FormsModule,
+    AffiliateFormModalComponent,
+    PageSizeControlComponent,
+    TableScrollComponent,
+  ],
+  templateUrl: './affiliation-requests-list.html',
+})
+export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
+  private _service = inject(AffiliationRequestsService);
+  private _toast = inject(ToastService);
+  private _router = inject(Router);
+  private _configGeneralService = inject(ConfigGeneralService);
+  private _permission = inject(PermissionService);
+
+  readonly tabs = TABS;
+  activeTab = signal<StatusTab>(TABS[0]);
+  summary = signal<AffiliationRequestSummary>({});
+
+  items = signal<AffiliationRequestListItem[]>([]);
+  isLoading = signal(false);
+  currentPage = signal(1);
+  pageSize = signal(MIN_PAGE_SIZE);
+  totalItems = signal(0);
+  totalPages = signal(0);
+  filterSearch = '';
+
+  // ── Detalle ───────────────────────────────────────────────────────
+  detail = signal<AffiliationRequestDetail | null>(null);
+  detailLoading = signal(false);
+  actionLoading = signal(false);
+  showRejectForm = signal(false);
+  rejectReason = '';
+
+  // ── Formulario de afiliado (Crear afiliado) ───────────────────────
+  showFormModal = signal(false);
+  formPrefill = signal<AffiliateFormPrefill | null>(null);
+
+  private autoRefreshHandle?: ReturnType<typeof setInterval>;
+  private filterSubject = new Subject<void>();
+
+  /** Archivos (fotos y PDF) de la solicitud abierta. */
+  detailFiles = computed(() => (this.detail()?.messages ?? []).filter((m) => m.isMedia));
+
+  /** Qué documentos quedarán adjuntos al afiliado al crearlo. */
+  attachmentsNote = computed(() => {
+    const stored = this.detailFiles().filter((m) => m.mediaStatus === 'STORED');
+    const photos = stored.filter((m) => this.isImage(m)).length;
+    const pdfs = stored.filter((m) => m.mimeType === 'application/pdf').length;
+    const parts = [
+      photos ? `el PDF con ${photos === 1 ? 'la foto' : `las ${photos} fotos`}` : '',
+      pdfs ? (pdfs === 1 ? 'el PDF que envió el asesor, tal cual' : `los ${pdfs} PDF que envió el asesor, tal cual`) : '',
+    ].filter(Boolean);
+    return parts.length ? `Al crear el afiliado se adjuntan ${parts.join(' y ')}.` : '';
+  });
+
+  // Con `?? []`: una solicitud que falló antes de leer no trae este bloque.
+  detailBeneficiaries = computed(() => this.detail()?.documentsData?.beneficiaries ?? []);
+
+  /** Novedades que hay que resolver antes de crear el afiliado. */
+  pendingNotices = computed(() => (this.detail()?.observations ?? []).filter(isWarning));
+  /** Novedades que solo informan. */
+  infoNotices = computed(() => (this.detail()?.observations ?? []).filter((o) => !isWarning(o)));
+  showInfoNotices = signal(false);
+  showHistory = signal(false);
+  /** Historial como línea de tiempo (más reciente abajo) y su resumen en una línea. */
+  timeline = computed(() => buildTimeline(this.detail()?.events ?? []));
+  timelineSummary = computed(() => {
+    const d = this.detail();
+    return d ? summarizeTimeline(d.events, d.status) : null;
+  });
+
+  /** Datos del afiliado con su estado (leído, falta, dudoso) y de dónde salieron. */
+  reviewSummary = computed(() => {
+    const d = this.detail();
+    return d
+      ? buildReviewSummary(d)
+      : { rows: [] as ReviewRow[], missing: [] as string[], doubtful: [] as string[] };
+  });
+
+  /** Lo que el formulario muestra arriba al abrirse desde la solicitud. */
+  reviewNotes = computed<AffiliateReviewNotes | null>(() => {
+    const d = this.detail();
+    if (!d) return null;
+    const { missing, doubtful } = this.reviewSummary();
+    // Las novedades de datos ya quedan dichas en "falta" y "revisar".
+    const covered = ['DATOS_FALTANTES', 'DATOS_DUDOSOS_MENSAJE', 'DATOS_FALTANTES_MENSAJE'];
+    const notes = this.pendingNotices()
+      .filter((o) => !covered.includes(o.code))
+      .map((o) => noticeHelp(o).how ?? noticeHelp(o).title);
+    return { requestId: d.id, missing, doubtful, notes: [...new Set(notes)] };
+  });
+
+  /**
+   * Con lo que se envía el formulario cuando se abre desde una solicitud: va
+   * al endpoint de aprobación y no a POST /affiliates. Se devuelve el id del
+   * AFILIADO creado porque el formulario sube ahí los PDF extra que elijan.
+   */
+  readonly approveFromForm = (dto: CreateAffiliateMemberDto): Observable<AffiliateMember> =>
+    this._service
+      .approve(this.detail()!.id, dto)
+      .pipe(map((result) => ({ id: result.affiliationId }) as unknown as AffiliateMember));
+
+  ngOnInit(): void {
+    this.filterSubject.pipe(debounceTime(400)).subscribe(() => {
+      this.currentPage.set(1);
+      this.loadItems();
+    });
+    this._configGeneralService.getValue(REGISTROS_POR_PAGINA_KEY).subscribe({
+      next: (value) => {
+        const parsed = parseInt(value, 10);
+        if (!isNaN(parsed) && parsed >= MIN_PAGE_SIZE) this.pageSize.set(parsed);
+        this.refresh();
+      },
+      error: () => this.refresh(),
+    });
+    // Las solicitudes avanzan solas (cola en el servidor): se refresca sin
+    // que la persona tenga que recargar. No se toca el detalle abierto mientras
+    // alguien lo revisa, salvo que todavía se esté procesando.
+    this.autoRefreshHandle = setInterval(() => {
+      this.refresh(true);
+      const open = this.detail();
+      if (open && !this.showFormModal() && this.isInProgress(open.status)) this.loadDetail(open.id, true);
+    }, AUTO_REFRESH_INTERVAL_MS);
+  }
+
+  ngOnDestroy(): void {
+    if (this.autoRefreshHandle) clearInterval(this.autoRefreshHandle);
+  }
+
+  // ── Listado ───────────────────────────────────────────────────────
+  refresh(silent = false): void {
+    this.loadSummary();
+    this.loadItems(silent);
+  }
+
+  selectTab(tab: StatusTab): void {
+    this.activeTab.set(tab);
+    this.currentPage.set(1);
+    this.loadItems();
+  }
+
+  tabCount(tab: StatusTab): number {
+    const summary = this.summary();
+    const statuses = tab.statuses.length
+      ? tab.statuses
+      : (Object.keys(summary) as AffiliationRequestStatus[]);
+    return statuses.reduce((total, status) => total + (summary[status] ?? 0), 0);
+  }
+
+  onFilterChange(): void {
+    this.filterSubject.next();
+  }
+
+  onPageSizeChange(newSize: number): void {
+    this.pageSize.set(newSize);
+    this.currentPage.set(1);
+    this.loadItems();
+  }
+
+  private loadSummary(): void {
+    // Los contadores son un apoyo: si fallan, el listado sigue funcionando.
+    this._service.summary().subscribe({ next: (summary) => this.summary.set(summary), error: () => {} });
+  }
+
+  loadItems(silent = false): void {
+    if (!silent) this.isLoading.set(true);
+    this._service
+      .list({
+        page: this.currentPage(),
+        pageSize: this.pageSize(),
+        statuses: this.activeTab().statuses,
+        search: this.filterSearch.trim() || undefined,
+      })
+      .subscribe({
+        next: (response) => {
+          this.items.set(response.data);
+          this.totalItems.set(response.total);
+          this.totalPages.set(Math.ceil(response.total / response.pageSize));
+          this.isLoading.set(false);
+        },
+        error: (err) => {
+          // En el refresco automático no se repite el aviso cada 20 segundos.
+          if (!silent) this._toast.showError(err.message ?? 'No se pudieron cargar las solicitudes.');
+          this.isLoading.set(false);
+        },
+      });
+  }
+
+  goToPage(page: number): void {
+    if (page < 1 || page > this.totalPages()) return;
+    this.currentPage.set(page);
+    this.loadItems();
+  }
+  nextPage(): void { this.goToPage(this.currentPage() + 1); }
+  previousPage(): void { this.goToPage(this.currentPage() - 1); }
+
+  get pageNumbers(): number[] {
+    const total = this.totalPages();
+    const current = this.currentPage();
+    const range: number[] = [];
+    for (let i = Math.max(1, current - 2); i <= Math.min(total, current + 2); i++) range.push(i);
+    return range;
+  }
+
+  goBack(): void {
+    this._router.navigate(['/afiliados']);
+  }
+
+  /** La pantalla de conexión del número solo se ofrece a quien tiene acceso a ese menú. */
+  canViewConnection(): boolean {
+    return this._permission.can('view', WHATSAPP_CONNECTION_MENU_PATH);
+  }
+
+  goToConnection(): void {
+    this._router.navigate(['/afiliados/conexion-whatsapp']);
+  }
+
+  // ── Detalle ───────────────────────────────────────────────────────
+  openDetail(item: AffiliationRequestListItem): void {
+    this.showRejectForm.set(false);
+    this.rejectReason = '';
+    this.detail.set(null);
+    // Si falló, lo primero que se quiere ver es dónde: el historial abre solo.
+    this.showHistory.set(item.status === 'FALLIDA');
+    this.loadDetail(item.id);
+  }
+
+  closeDetail(): void {
+    this.detail.set(null);
+    this.detailLoading.set(false);
+    this.showRejectForm.set(false);
+  }
+
+  private loadDetail(id: number, silent = false): void {
+    if (!silent) this.detailLoading.set(true);
+    this._service.getById(id).subscribe({
+      next: (detail) => {
+        // Si cerraron o abrieron otra mientras llegaba la respuesta, se descarta.
+        if (silent && this.detail()?.id !== id) return;
+        this.detail.set(detail);
+        this.detailLoading.set(false);
+      },
+      error: (err) => {
+        if (!silent) this._toast.showError(err.message ?? 'No se pudo abrir la solicitud.');
+        this.detailLoading.set(false);
+      },
+    });
+  }
+
+  /** Los enlaces a fotos y PDF duran pocos minutos: se pueden volver a pedir. */
+  reloadDetail(): void {
+    const open = this.detail();
+    if (open) this.loadDetail(open.id);
+  }
+
+  canManage(): boolean {
+    return this._permission.can('create', AFFILIATION_REQUESTS_MENU_PATH);
+  }
+
+  // ── Acciones ──────────────────────────────────────────────────────
+  openCreateForm(): void {
+    const d = this.detail();
+    if (!d) return;
+    if (!this._permission.check('create', AFFILIATION_REQUESTS_MENU_PATH, 'Tu rol no tiene permiso para crear afiliados desde solicitudes.')) {
+      return;
+    }
+    this.formPrefill.set(this.buildPrefill(d));
+    this.showFormModal.set(true);
+  }
+
+  onFormSaved(): void {
+    this.showFormModal.set(false);
+    this.closeDetail();
+    this.refresh();
+  }
+
+  onFormClosed(): void {
+    this.showFormModal.set(false);
+  }
+
+  confirmReject(): void {
+    const d = this.detail();
+    const reason = this.rejectReason.trim();
+    if (!d) return;
+    if (!reason) {
+      this._toast.showError('Escribe el motivo del rechazo.');
+      return;
+    }
+    this.actionLoading.set(true);
+    this._service.reject(d.id, reason).subscribe({
+      next: () => {
+        this._toast.showSuccess('Solicitud rechazada.');
+        this.actionLoading.set(false);
+        this.closeDetail();
+        this.refresh();
+      },
+      error: (err) => {
+        this._toast.showError(err.message ?? 'No se pudo rechazar la solicitud.');
+        this.actionLoading.set(false);
+      },
+    });
+  }
+
+  retry(mode: 'resume' | 'restart'): void {
+    const d = this.detail();
+    if (!d) return;
+    this.actionLoading.set(true);
+    this._service.retry(d.id, mode).subscribe({
+      next: () => {
+        this._toast.showSuccess(
+          mode === 'restart'
+            ? 'La solicitud se va a leer de nuevo desde el principio.'
+            : 'La solicitud vuelve a la cola desde la etapa pendiente.',
+        );
+        this.actionLoading.set(false);
+        this.refresh();
+        this.loadDetail(d.id);
+      },
+      error: (err) => {
+        this._toast.showError(err.message ?? 'No se pudo reprocesar la solicitud.');
+        this.actionLoading.set(false);
+      },
+    });
+  }
+
+  /**
+   * Arma los valores iniciales del formulario. Usa la propuesta del pipeline
+   * y, si la solicitud falló antes de llegar a esa etapa, lo que se alcanzó a
+   * leer del mensaje y de los documentos.
+   */
+  private buildPrefill(d: AffiliationRequestDetail): AffiliateFormPrefill {
+    const p = d.proposedData;
+    const m = d.parsedData;
+    const holder = d.documentsData?.holder ?? null;
+    const cargo = p?.occupation ?? m?.occupation;
+    return {
+      documentType: p?.documentType ?? m?.documentType ?? holder?.documentType,
+      documentNumber: p?.documentNumber ?? m?.documentNumber ?? holder?.documentNumber,
+      firstName: p?.firstName ?? holder?.firstNames,
+      lastName: p?.lastName ?? holder?.lastNames,
+      birthDate: p?.birthDate ?? holder?.birthDate,
+      gender: p?.gender ?? (holder?.sex === 'M' ? 'MASCULINO' : holder?.sex === 'F' ? 'FEMENINO' : null),
+      phone: p?.phone ?? m?.phone,
+      email: p?.email ?? m?.email,
+      address: p?.address ?? m?.address,
+      reference: p?.reference ?? m?.reference,
+      // El afiliado no tiene campo de cargo: va en la observación.
+      observation: [`Solicitud por WhatsApp #${d.id}.`, cargo && `Cargo: ${cargo}.`].filter(Boolean).join(' '),
+      departmentCode: p?.departmentCode ?? m?.departmentCode,
+      cityCode: p?.cityCode ?? m?.cityCode,
+      planId: p?.planId ?? m?.planId,
+      epsId: p?.epsId ?? m?.epsId,
+      pensionId: p?.pensionId ?? m?.pensionId,
+      compensationBoxId: p?.compensationBoxId ?? m?.compensationBoxId,
+      arl: p?.arl ?? m?.arlRisk,
+      companyId: p?.companyId,
+      grouperId: p?.grouperId ?? d.grouperId ?? m?.grouperId,
+      originId: p?.originId ?? m?.originId,
+      originDate: p?.originDate ?? m?.originDate,
+      fidelizadorId: p?.fidelizadorId,
+      advisorId: p?.advisorId ?? d.advisorId,
+      attachedDocumentName: d.pdfPath ? d.pdfPath.split('/').pop() : null,
+    };
+  }
+
+  // ── Presentación ──────────────────────────────────────────────────
+  statusLabel(status: AffiliationRequestStatus): string {
+    return STATUS_LABELS[status] ?? status;
+  }
+
+  statusAccent(status: AffiliationRequestStatus): string {
+    return STATUS_ACCENTS[status] ?? 'border-l-gray-200';
+  }
+
+  statusDot(status: AffiliationRequestStatus): string {
+    return STATUS_DOTS[status] ?? 'bg-gray-400';
+  }
+
+  toneClass(tone: TimelineTone): { dot: string; ring: string; text: string } {
+    return TONE_CLASSES[tone];
+  }
+
+  /** Iniciales para el avatar del asesor. */
+  initials(name: string | null): string {
+    if (!name) return '?';
+    const words = name.trim().split(/\s+/).filter(Boolean);
+    return ((words[0]?.[0] ?? '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
+  }
+
+  /** "hace 5 min", "hace 3 h", "ayer", "hace 4 días". */
+  timeAgo(value: string): string {
+    const minutes = Math.round((Date.now() - new Date(value).getTime()) / 60000);
+    if (minutes < 1) return 'ahora';
+    if (minutes < 60) return `hace ${minutes} min`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `hace ${hours} h`;
+    const days = Math.round(hours / 24);
+    return days === 1 ? 'ayer' : `hace ${days} días`;
+  }
+
+  statusClass(status: AffiliationRequestStatus): string {
+    return STATUS_CLASSES[status] ?? 'bg-gray-100 text-gray-700';
+  }
+
+  stageLabel(stage: string | null | undefined): string {
+    return stage ? (STAGE_LABELS[stage as AffiliationRequestStage] ?? stage) : '';
+  }
+
+  isInProgress(status: AffiliationRequestStatus): boolean {
+    return status === 'RECIBIDA' || status === 'PROCESANDO';
+  }
+
+  noticeTitle(observation: AffiliationRequestObservation): string {
+    return noticeHelp(observation).title;
+  }
+
+  noticeHow(observation: AffiliationRequestObservation): string | null {
+    return noticeHelp(observation).how;
+  }
+
+  /**
+   * El detalle de la novedad. Para los datos dudosos se arma aquí con los
+   * nombres en español: la lectura con IA los entrega como "plan_id".
+   */
+  noticeDetail(observation: AffiliationRequestObservation): string | null {
+    if (observation.code === 'DATOS_DUDOSOS_MENSAJE') {
+      const labels = [
+        ...new Set((this.detail()?.parsedData?.uncertainFields ?? []).map(aiFieldLabel)),
+      ];
+      return labels.length ? `Revisar: ${labels.join(', ')}.` : null;
+    }
+    // Sin ayuda específica el título ya es el mensaje: no se repite.
+    return noticeHelp(observation).title === observation.message ? null : observation.message;
+  }
+
+  rowStateLabel(row: ReviewRow): string {
+    return row.state === 'missing' ? 'Falta' : row.state === 'doubtful' ? 'Revisar' : '';
+  }
+
+  isImage(message: AffiliationRequestMessage): boolean {
+    return (message.mimeType ?? '').startsWith('image/');
+  }
+
+  /** "CC · Frente · 1012345678" o el motivo por el que no se pudo leer. */
+  fileCaption(message: AffiliationRequestMessage): string {
+    if (message.mediaStatus && message.mediaStatus !== 'STORED') {
+      return message.mediaStatus === 'PURGED'
+        ? 'Archivo eliminado por antigüedad'
+        : message.mediaError || 'No se pudo descargar';
+    }
+    const read = message.read;
+    if (!read) return 'Sin leer';
+    if (!read.legible) return 'Ilegible';
+    return [read.documentType ?? 'Otro documento', SIDE_LABELS[read.side], read.documentNumber]
+      .filter(Boolean)
+      .join(' · ');
+  }
+
+  personName(person: AffiliationRequestPerson | null): string {
+    return [person?.firstNames, person?.lastNames].filter(Boolean).join(' ');
+  }
+
+  /** YYYY-MM-DD → DD/MM/YYYY sin pasar por Date (evita el corrimiento por zona horaria). */
+  formatDay(value: string | null | undefined): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value ?? '');
+    return match ? `${match[3]}/${match[2]}/${match[1]}` : '';
+  }
+}

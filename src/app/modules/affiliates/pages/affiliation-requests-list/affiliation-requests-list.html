@@ -1,0 +1,553 @@
+<div class="min-h-screen p-6 bg-gray-50">
+  <div class="max-w-full mx-auto">
+
+    <!-- Header -->
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <div class="flex items-center gap-2">
+          <button type="button" (click)="goBack()" class="text-gray-400 hover:text-gray-600" title="Volver a afiliados">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+            </svg>
+          </button>
+          <h1 class="text-3xl font-bold text-gray-900">Solicitudes WhatsApp</h1>
+        </div>
+        <p class="mt-1 text-sm text-gray-500">Afiliaciones que envían los asesores por WhatsApp: revisar, completar y crear</p>
+      </div>
+<div class="flex items-center gap-2">
+        @if (canViewConnection()) {
+        <button type="button" (click)="goToConnection()"
+          class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus:ring-4 focus:outline-none focus:ring-gray-200">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
+          </svg>
+          Conexión del número
+        </button>
+        }
+              <button type="button" (click)="refresh()" [disabled]="isLoading()"
+          class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus:ring-4 focus:outline-none focus:ring-gray-200 disabled:opacity-50">
+          <svg class="w-4 h-4" [class.animate-spin]="isLoading()" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+          Actualizar
+        </button>
+      </div>
+    </div>
+
+    <!-- Pestañas por estado + búsqueda -->
+    <div class="flex flex-wrap items-center gap-3 mb-4">
+      <div class="flex flex-wrap items-center gap-1 p-1 bg-white border border-gray-200 rounded-xl shadow-sm" role="tablist">
+        @for (tab of tabs; track tab.key) {
+          <button type="button" role="tab" (click)="selectTab(tab)" [attr.aria-selected]="tab.key === activeTab().key"
+            [class]="tab.key === activeTab().key
+              ? 'inline-flex items-center gap-2 px-3 py-1.5 text-sm font-semibold text-gray-900 bg-gray-100 rounded-lg'
+              : 'inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-500 rounded-lg hover:text-gray-800 hover:bg-gray-50'">
+            <span class="w-2 h-2 rounded-full" [class]="tab.dot"></span>
+            {{ tab.label }}
+            <span class="min-w-[1.25rem] px-1.5 py-0.5 text-xs font-semibold text-center rounded-full"
+              [class]="tab.key === activeTab().key ? 'bg-white text-gray-900 shadow-sm' : 'bg-gray-100 text-gray-500'">{{ tabCount(tab) }}</span>
+          </button>
+        }
+      </div>
+      <div class="relative w-full sm:w-80 sm:ml-auto">
+        <svg class="absolute w-4 h-4 text-gray-400 -translate-y-1/2 left-3 top-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15z" />
+        </svg>
+        <input type="text" [(ngModel)]="filterSearch" (ngModelChange)="onFilterChange()"
+          placeholder="Buscar por cédula, nombre, asesor o teléfono"
+          class="w-full pl-9 pr-3 text-sm bg-white border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 h-[42px]">
+      </div>
+    </div>
+
+    <!-- Bandeja -->
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-200" data-testid="bandeja">
+      <div class="flex items-center justify-between px-5 py-3 border-b border-gray-100">
+        <p class="text-sm text-gray-500">
+          @if (!isLoading()) {
+            <span class="font-semibold text-gray-800">{{ totalItems() }}</span> {{ totalItems() === 1 ? 'solicitud' : 'solicitudes' }}
+            @if (totalPages() > 1) { · página {{ currentPage() }} de {{ totalPages() }} }
+          }
+        </p>
+        <app-page-size-control [pageSize]="pageSize()" (pageSizeChange)="onPageSizeChange($event)" />
+      </div>
+      <app-table-scroll>
+      <table class="min-w-full text-sm text-left">
+        <thead class="text-[11px] font-semibold tracking-wide text-gray-500 uppercase bg-gray-50/80 border-b border-gray-100">
+          <tr>
+            <th class="py-2.5 pl-5 pr-3">Afiliado</th>
+            <th class="px-3 py-2.5">Asesor</th>
+            <th class="px-3 py-2.5">Estado</th>
+            <th class="px-3 py-2.5">Pendientes</th>
+            <th class="px-3 py-2.5">Agrupadora</th>
+            <th class="px-3 py-2.5 text-center">Archivos</th>
+            <th class="px-3 py-2.5">Recibida</th>
+            <th class="py-2.5 pl-3 pr-5"><span class="sr-only">Abrir</span></th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-gray-100">
+          @if (isLoading()) {
+            @for (i of [1,2,3,4,5]; track i) {
+              <tr class="animate-pulse">
+                <td class="py-4 pl-5 pr-3" colspan="8">
+                  <div class="flex items-center gap-3">
+                    <div class="w-40 h-3 bg-gray-100 rounded"></div>
+                    <div class="w-24 h-3 bg-gray-100 rounded"></div>
+                    <div class="w-20 h-3 ml-auto bg-gray-100 rounded"></div>
+                  </div>
+                </td>
+              </tr>
+            }
+          } @else if (items().length === 0) {
+            <tr>
+              <td class="px-4 py-14 text-center" colspan="8">
+                <div class="flex flex-col items-center gap-2 text-gray-400">
+                  <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M2.25 13.5h3.86a2.25 2.25 0 012.012 1.244l.256.512a2.25 2.25 0 002.013 1.244h3.218a2.25 2.25 0 002.013-1.244l.256-.512a2.25 2.25 0 012.013-1.244h3.859M2.25 13.5V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18v-4.5M2.25 13.5l2.394-7.183A2.25 2.25 0 016.78 4.8h10.44a2.25 2.25 0 012.136 1.517L21.75 13.5" />
+                  </svg>
+                  <p class="text-sm font-medium text-gray-500">No hay solicitudes en «{{ activeTab().label }}»</p>
+                  @if (filterSearch) { <p class="text-xs">Prueba con otra búsqueda.</p> }
+                </div>
+              </td>
+            </tr>
+          } @else {
+            @for (item of items(); track item.id) {
+              <tr class="transition-colors border-l-4 cursor-pointer group hover:bg-blue-50/40" [class]="statusAccent(item.status)"
+                (click)="openDetail(item)" (keydown.enter)="openDetail(item)" tabindex="0">
+                <!-- Afiliado -->
+                <td class="py-3 pl-4 pr-3 max-w-[280px]">
+                  @if (item.fullName) {
+                    <p class="font-semibold text-gray-900 truncate" [title]="item.fullName">{{ item.fullName }}</p>
+                  } @else {
+                    <p class="italic text-gray-400 truncate" [title]="item.textPreview || ''">{{ isInProgress(item.status) ? 'Leyendo…' : 'Sin nombre leído' }}</p>
+                  }
+                  <p class="mt-0.5 text-xs text-gray-500 font-mono tabular-nums">
+                    {{ item.documentNumber || 'Sin documento' }} <span class="font-sans text-gray-400">· #{{ item.id }}</span>
+                  </p>
+                </td>
+                <!-- Asesor -->
+                <td class="px-3 py-3">
+                  <div class="flex items-center gap-2.5">
+                    <span class="flex items-center justify-center flex-none text-xs font-semibold rounded-full w-8 h-8"
+                      [class]="item.advisorName ? 'bg-indigo-50 text-indigo-700' : 'bg-red-50 text-red-600'">
+                      {{ item.advisorName ? initials(item.advisorName) : '!' }}
+                    </span>
+                    <div class="min-w-0">
+                      @if (item.advisorName) {
+                        <p class="text-gray-800 truncate">{{ item.advisorName }}</p>
+                      } @else {
+                        <p class="font-medium text-red-700">Número no registrado</p>
+                      }
+                      <p class="text-xs text-gray-400 tabular-nums">{{ item.fromPhone || '—' }}</p>
+                    </div>
+                  </div>
+                </td>
+                <!-- Estado -->
+                <td class="px-3 py-3">
+                  <span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-xs font-semibold rounded-full whitespace-nowrap" [class]="statusClass(item.status)">
+                    <span class="w-1.5 h-1.5 rounded-full" [class]="statusDot(item.status)" [class.animate-pulse]="isInProgress(item.status)"></span>
+                    {{ statusLabel(item.status) }}
+                  </span>
+                  @if (item.failedStage || (isInProgress(item.status) && item.currentStage)) {
+                    <p class="mt-1 text-xs" [class]="item.failedStage ? 'text-red-600' : 'text-gray-400'">
+                      {{ item.failedStage ? 'Falló: ' : '' }}{{ stageLabel(item.failedStage || item.currentStage) }}
+                    </p>
+                  }
+                </td>
+                <!-- Pendientes -->
+                <td class="px-3 py-3">
+                  @if (item.warningCount > 0 && (item.status === 'PENDIENTE_REVISION' || item.status === 'FALLIDA')) {
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200 whitespace-nowrap">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3.75m0 3.75h.008M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /></svg>
+                      {{ item.warningCount }} {{ item.warningCount === 1 ? 'pendiente' : 'pendientes' }}
+                    </span>
+                  } @else if (item.status === 'PENDIENTE_REVISION') {
+                    <span class="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
+                      Lista para crear
+                    </span>
+                  } @else {
+                    <span class="text-gray-300">—</span>
+                  }
+                </td>
+                <!-- Agrupadora -->
+                <td class="px-3 py-3">
+                  @if (item.grouperName) {
+                    <span class="text-gray-700">{{ item.grouperName }}</span>
+                  } @else {
+                    <span class="text-xs text-gray-400">Sin asignar</span>
+                  }
+                </td>
+                <!-- Archivos -->
+                <td class="px-3 py-3 text-center">
+                  <span class="inline-flex items-center gap-1 text-xs tabular-nums" [class]="item.fileCount ? 'text-gray-600' : 'text-gray-300'"
+                    [title]="item.fileCount + (item.fileCount === 1 ? ' archivo' : ' archivos')">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13" /></svg>
+                    {{ item.fileCount }}
+                  </span>
+                </td>
+                <!-- Recibida -->
+                <td class="px-3 py-3 whitespace-nowrap">
+                  <p class="text-gray-700">{{ timeAgo(item.createdAt) }}</p>
+                  <p class="text-xs text-gray-400 tabular-nums">{{ item.createdAt | date:'dd/MM/yyyy HH:mm' }}</p>
+                </td>
+                <td class="py-3 pl-3 pr-5 text-right">
+                  <svg class="inline w-4 h-4 text-gray-300 transition-transform group-hover:text-blue-600 group-hover:translate-x-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                  </svg>
+                </td>
+              </tr>
+            }
+          }
+        </tbody>
+      </table>
+      </app-table-scroll>
+
+      @if (totalPages() > 1) {
+        <div class="sticky bottom-0 z-10 flex items-center justify-between px-5 py-3 border-t border-gray-200 bg-gray-50 rounded-b-2xl">
+          <p class="text-sm text-gray-600">{{ totalItems() }} solicitudes — Página {{ currentPage() }} de {{ totalPages() }}</p>
+          <nav class="inline-flex items-center gap-1" aria-label="Paginación">
+            <button type="button" (click)="previousPage()" [disabled]="currentPage() === 1"
+              class="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
+              Anterior
+            </button>
+            @for (page of pageNumbers; track page) {
+              <button type="button" (click)="goToPage(page)"
+                [class]="page === currentPage() ? 'px-3 py-1.5 text-sm font-semibold text-white bg-blue-700 border border-blue-700 rounded-lg' : 'px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50'">
+                {{ page }}
+              </button>
+            }
+            <button type="button" (click)="nextPage()" [disabled]="currentPage() === totalPages()"
+              class="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
+              Siguiente
+            </button>
+          </nav>
+        </div>
+      }
+    </div>
+  </div>
+</div>
+
+<!-- Detalle: panel lateral. Queda debajo (z-40) del formulario de afiliado (z-50),
+     así al cerrar el formulario sin guardar se vuelve a la solicitud. -->
+@if (detailLoading() || detail()) {
+<div class="fixed inset-0 z-40 flex justify-end bg-black/50" (click)="closeDetail()">
+  <aside class="flex flex-col w-full h-full max-w-3xl bg-white shadow-2xl" (click)="$event.stopPropagation()">
+
+    @if (detail(); as d) {
+      <!-- Encabezado -->
+      <div class="flex items-start justify-between gap-4 px-6 py-4 border-b border-gray-200">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-xl font-bold text-gray-900">Solicitud #{{ d.id }}</h2>
+            <span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-md" [class]="statusClass(d.status)">{{ statusLabel(d.status) }}</span>
+            @if (isInProgress(d.status) && d.currentStage) {
+              <span class="text-xs text-gray-500">{{ stageLabel(d.currentStage) }}</span>
+            }
+          </div>
+          <p class="mt-1 text-sm text-gray-500">
+            {{ d.createdAt | date:'dd/MM/yyyy HH:mm' }} ·
+            @if (d.advisorName) { {{ d.advisorName }} } @else { <span class="text-red-700">Número no registrado como asesor</span> }
+            · {{ d.fromPhone || 'sin teléfono' }}
+            @if (d.closedBy === 'INACTIVITY') { · cerrada por inactividad (sin línea de guiones) }
+          </p>
+        </div>
+        <div class="flex items-center gap-1">
+          <button type="button" (click)="reloadDetail()" title="Recargar (renueva los enlaces a los archivos)"
+            class="p-2 text-gray-400 rounded-lg hover:bg-gray-100 hover:text-gray-600">
+            <svg class="w-5 h-5" [class.animate-spin]="detailLoading()" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+          </button>
+          <button type="button" (click)="closeDetail()" title="Cerrar"
+            class="p-2 text-gray-400 rounded-lg hover:bg-gray-100 hover:text-gray-600">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-1 px-6 py-5 space-y-6 overflow-y-auto">
+
+        @if (d.status === 'FALLIDA') {
+          <div class="px-4 py-3 text-sm text-red-800 border border-red-200 rounded-lg bg-red-50">
+            <p class="font-semibold">Falló en: {{ stageLabel(d.failedStage) || 'etapa desconocida' }}</p>
+            <p class="mt-1 break-words">{{ d.lastError || 'Sin detalle del error.' }}</p>
+          </div>
+        }
+        @if (d.status === 'RECHAZADA') {
+          <div class="px-4 py-3 text-sm text-gray-700 border border-gray-200 rounded-lg bg-gray-50">
+            <p class="font-semibold">Rechazada {{ d.reviewedAt | date:'dd/MM/yyyy HH:mm' }}</p>
+            <p class="mt-1 break-words">{{ d.rejectionReason }}</p>
+          </div>
+        }
+        @if (d.affiliationId) {
+          <div class="px-4 py-3 text-sm border rounded-lg text-emerald-800 border-emerald-200 bg-emerald-50">
+            Afiliado creado (afiliación #{{ d.affiliationId }}{{ d.status === 'CREADA_AUTO' ? ', automáticamente' : '' }}).
+            Búscalo en Afiliados por el documento {{ d.proposedData?.documentNumber }}.
+          </div>
+        }
+
+        <!-- Qué falta para crear -->
+        @if (d.canReview) {
+        <section data-testid="pendientes">
+          @if (pendingNotices().length) {
+            <div class="border rounded-xl border-amber-200 bg-amber-50">
+              <div class="px-4 py-3 border-b border-amber-200">
+                <h3 class="text-sm font-semibold text-amber-900">Antes de crear el afiliado ({{ pendingNotices().length }})</h3>
+                <p class="text-xs text-amber-800">Todo esto se resuelve en el formulario al pulsar «Revisar y crear afiliado».</p>
+              </div>
+              <ol class="divide-y divide-amber-200/70">
+                @for (notice of pendingNotices(); track $index) {
+                  <li class="flex gap-3 px-4 py-3" [title]="notice.code">
+                    <span class="flex items-center justify-center flex-none w-6 h-6 text-xs font-bold text-white rounded-full bg-amber-500">{{ $index + 1 }}</span>
+                    <div class="min-w-0 text-sm">
+                      <p class="font-semibold text-gray-900">{{ noticeTitle(notice) }}</p>
+                      @if (noticeDetail(notice); as detailText) {
+                        <p class="text-gray-700 break-words">{{ detailText }}</p>
+                      }
+                      @if (noticeHow(notice); as how) {
+                        <p class="mt-0.5 text-amber-800">→ {{ how }}</p>
+                      }
+                    </div>
+                  </li>
+                }
+              </ol>
+            </div>
+          } @else {
+            <div class="px-4 py-3 text-sm border rounded-xl text-emerald-800 border-emerald-200 bg-emerald-50">
+              <p class="font-semibold">No hay nada pendiente</p>
+              <p>Revisa que los datos estén bien escritos y crea el afiliado.</p>
+            </div>
+          }
+        </section>
+        }
+
+        <!-- Datos -->
+        <section>
+          <div class="flex items-end justify-between gap-3 mb-2">
+            <div>
+              <h3 class="text-sm font-semibold text-gray-700">Datos para el afiliado</h3>
+              <p class="text-xs text-gray-500">Leídos por la IA del mensaje y de la foto del documento. Se corrigen en el formulario.</p>
+            </div>
+            <div class="flex gap-2 text-xs whitespace-nowrap">
+              @if (reviewSummary().missing.length) { <span class="px-2 py-0.5 font-semibold text-red-700 bg-red-100 rounded-md">{{ reviewSummary().missing.length === 1 ? '1 falta' : reviewSummary().missing.length + ' faltan' }}</span> }
+              @if (reviewSummary().doubtful.length) { <span class="px-2 py-0.5 font-semibold rounded-md text-amber-800 bg-amber-100">{{ reviewSummary().doubtful.length }} por revisar</span> }
+            </div>
+          </div>
+          <div class="overflow-hidden border border-gray-200 rounded-xl">
+            <table class="w-full text-sm" data-testid="datos">
+              <tbody class="divide-y divide-gray-100">
+                @for (row of reviewSummary().rows; track row.label) {
+                  <tr [class]="row.state === 'missing' ? 'bg-red-50/60' : row.state === 'doubtful' ? 'bg-amber-50/70' : ''">
+                    <td class="w-44 px-3 py-2 text-gray-500 align-top">{{ row.label }}</td>
+                    <td class="px-3 py-2 font-medium break-words align-top" [class]="row.state === 'missing' ? 'text-red-700' : 'text-gray-900'">
+                      {{ row.state === 'missing' && row.value === '—' ? 'Sin dato' : row.value }}
+                    </td>
+                    <td class="px-3 py-2 text-right align-top whitespace-nowrap">
+                      @if (row.state === 'missing') {
+                        <span class="px-2 py-0.5 text-xs font-semibold text-red-700 bg-red-100 rounded-md">Falta</span>
+                      } @else if (row.state === 'doubtful') {
+                        <span class="px-2 py-0.5 text-xs font-semibold rounded-md text-amber-800 bg-amber-100" title="La IA no estaba segura de este dato">Revisar</span>
+                      } @else if (row.source) {
+                        <span class="text-xs text-gray-400">{{ row.source === 'Foto' ? 'De la foto' : row.source === 'Mensaje' ? 'Del mensaje' : 'Calculado' }}</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (detailBeneficiaries().length) {
+            <div class="mt-3">
+              <p class="mb-1 text-xs font-semibold text-gray-600 uppercase">Beneficiarios (según los documentos)</p>
+              <ul class="text-sm text-gray-700 list-disc list-inside">
+                @for (person of detailBeneficiaries(); track $index) {
+                  <li>
+                    {{ person.documentType || 'Doc.' }} {{ person.documentNumber || 'sin número' }} — {{ personName(person) || 'sin nombre' }}
+                    @if (person.birthDate) { ({{ formatDay(person.birthDate) }}) }
+                  </li>
+                }
+              </ul>
+            </div>
+          }
+        </section>
+
+        <!-- Mensaje -->
+        <section>
+          <h3 class="mb-2 text-sm font-semibold text-gray-700">Mensaje del asesor</h3>
+          @if (d.rawText) {
+            <pre class="px-3 py-2 text-sm text-gray-800 whitespace-pre-wrap break-words border border-gray-200 rounded-xl bg-gray-50 font-sans">{{ d.rawText }}</pre>
+          } @else {
+            <p class="text-sm text-gray-400">La solicitud llegó sin texto.</p>
+          }
+        </section>
+
+        <!-- Archivos -->
+        <section>
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="text-sm font-semibold text-gray-700">Documentos recibidos ({{ detailFiles().length }})</h3>
+            @if (d.pdfUrl) {
+              <a [href]="d.pdfUrl" target="_blank" rel="noopener"
+                class="inline-flex items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900">
+                Abrir PDF de las fotos
+              </a>
+            }
+          </div>
+          @if (attachmentsNote()) {
+            <p class="mb-2 text-xs text-gray-500" data-testid="adjuntos">{{ attachmentsNote() }}</p>
+          }
+          @if (detailFiles().length === 0) {
+            <p class="text-sm text-gray-400">La solicitud no trae fotos ni PDF.</p>
+          } @else {
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              @for (file of detailFiles(); track file.id) {
+                <div class="overflow-hidden border border-gray-200 rounded-lg">
+                  @if (file.url && isImage(file)) {
+                    <a [href]="file.url" target="_blank" rel="noopener" class="block bg-gray-100">
+                      <img [src]="file.url" alt="Documento recibido" loading="lazy" class="object-contain w-full h-36">
+                    </a>
+                  } @else if (file.url) {
+                    <a [href]="file.url" target="_blank" rel="noopener"
+                      class="flex items-center justify-center text-sm font-medium text-blue-700 bg-gray-100 h-36 hover:text-blue-900">
+                      Abrir archivo
+                    </a>
+                  } @else {
+                    <div class="flex items-center justify-center px-2 text-xs text-center text-gray-400 bg-gray-100 h-36">No disponible</div>
+                  }
+                  <p class="px-2 py-1.5 text-xs text-gray-600 break-words">{{ fileCaption(file) }}</p>
+                </div>
+              }
+            </div>
+            <p class="mt-2 text-xs text-gray-400">Los enlaces a los archivos duran 5 minutos. Si dejan de abrir, usa el botón de recargar de arriba.</p>
+          }
+        </section>
+
+        <!-- Información y historial: plegados, para no competir con lo pendiente -->
+        @if (infoNotices().length) {
+        <section>
+          <button type="button" (click)="showInfoNotices.set(!showInfoNotices())"
+            class="flex items-center gap-1 text-sm font-semibold text-gray-700 hover:text-gray-900">
+            <svg class="w-4 h-4 transition-transform" [class.rotate-90]="showInfoNotices()" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+            Información ({{ infoNotices().length }})
+          </button>
+          @if (showInfoNotices()) {
+            <ul class="mt-2 space-y-2">
+              @for (notice of infoNotices(); track $index) {
+                <li class="px-3 py-2 text-sm text-gray-600 border border-gray-200 rounded-lg bg-gray-50" [title]="notice.code">
+                  <p class="font-medium text-gray-800">{{ noticeTitle(notice) }}</p>
+                  @if (noticeHow(notice); as how) { <p>{{ how }}</p> }
+                </li>
+              }
+            </ul>
+          }
+        </section>
+        }
+
+        <section class="border border-gray-200 rounded-xl" data-testid="historial">
+          <button type="button" (click)="showHistory.set(!showHistory())" [attr.aria-expanded]="showHistory()"
+            class="flex items-center w-full gap-3 px-4 py-3 text-left rounded-xl hover:bg-gray-50">
+            <svg class="flex-none w-4 h-4 text-gray-400 transition-transform" [class.rotate-90]="showHistory()" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+            <span class="text-sm font-semibold text-gray-800">Historial del procesamiento</span>
+            @if (timelineSummary(); as summary) {
+              <span class="inline-flex items-center gap-1.5 ml-auto text-xs" [class]="toneClass(summary.tone).text">
+                <span class="w-1.5 h-1.5 rounded-full" [class]="toneClass(summary.tone).dot"></span>
+                {{ summary.text }}
+              </span>
+            }
+          </button>
+          @if (showHistory()) {
+            <div class="px-4 pt-1 pb-4 border-t border-gray-100">
+              @if (!timeline().length) {
+                <p class="pt-3 text-sm text-gray-400">Todavía no hay pasos registrados.</p>
+              }
+              <ol class="relative mt-2">
+                @for (step of timeline(); track step.id; let last = $last) {
+                  @if (step.dayLabel) {
+                    <li class="py-1 pl-8 text-[11px] font-semibold tracking-wide text-gray-400 uppercase">{{ step.dayLabel }}</li>
+                  }
+                  <li class="relative flex gap-3 pb-3">
+                    <!-- Línea que une los pasos -->
+                    @if (!last) {
+                      <span class="absolute left-[7px] top-4 -bottom-0 w-px bg-gray-200" aria-hidden="true"></span>
+                    }
+                    <span class="relative z-10 flex-none w-[15px] h-[15px] mt-0.5 rounded-full ring-4" [class]="toneClass(step.tone).dot + ' ' + toneClass(step.tone).ring"></span>
+                    <div class="flex-1 min-w-0">
+                      <div class="flex items-baseline justify-between gap-3">
+                        <p class="text-sm font-medium" [class]="toneClass(step.tone).text">{{ step.title }}</p>
+                        <span class="flex-none text-xs text-gray-400 tabular-nums">{{ step.time }}</span>
+                      </div>
+                      @if (step.detail) {
+                        <p class="mt-0.5 text-xs text-gray-500 break-words">{{ step.detail }}</p>
+                      }
+                      @if (step.meta.length) {
+                        <div class="flex flex-wrap gap-1 mt-1">
+                          @for (tag of step.meta; track tag) {
+                            <span class="px-1.5 py-0.5 text-[11px] text-gray-500 bg-gray-100 rounded">{{ tag }}</span>
+                          }
+                        </div>
+                      }
+                    </div>
+                  </li>
+                }
+              </ol>
+            </div>
+          }
+        </section>
+      </div>
+
+      <!-- Acciones -->
+      @if (d.canReview && canManage()) {
+        <div class="px-6 py-4 border-t border-gray-200 bg-gray-50">
+          @if (showRejectForm()) {
+            <label class="block mb-1 text-xs font-medium text-gray-600">Motivo del rechazo</label>
+            <textarea [(ngModel)]="rejectReason" rows="2" maxlength="1000"
+              placeholder="Ej.: el asesor confirmó que el cliente desistió"
+              class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500"></textarea>
+            <div class="flex justify-end gap-2 mt-2">
+              <button type="button" (click)="showRejectForm.set(false)" [disabled]="actionLoading()"
+                class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
+                Cancelar
+              </button>
+              <button type="button" (click)="confirmReject()" [disabled]="actionLoading()"
+                class="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700 disabled:opacity-50">
+                Rechazar solicitud
+              </button>
+            </div>
+          } @else {
+            <div class="flex flex-wrap items-center justify-end gap-2">
+              <button type="button" (click)="showRejectForm.set(true)" [disabled]="actionLoading()"
+                class="px-4 py-2 text-sm font-medium text-red-700 bg-white border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50 sm:mr-auto">
+                Rechazar
+              </button>
+              <button type="button" (click)="retry('resume')" [disabled]="actionLoading()"
+                title="Repite desde la etapa que falló o quedó pendiente"
+                class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
+                Reintentar
+              </button>
+              <button type="button" (click)="retry('restart')" [disabled]="actionLoading()"
+                title="Vuelve a leer el mensaje y los documentos desde cero"
+                class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
+                Leer de nuevo
+              </button>
+              <button type="button" (click)="openCreateForm()" [disabled]="actionLoading()"
+                title="Abre el formulario con estos datos para corregirlos y completar lo que falte"
+                class="px-5 py-2 text-sm font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 disabled:opacity-50">
+                Revisar y crear afiliado
+              </button>
+            </div>
+          }
+        </div>
+      }
+    } @else {
+      <div class="flex items-center justify-center flex-1 text-sm text-gray-400">Cargando solicitud...</div>
+    }
+  </aside>
+</div>
+}
+
+<app-affiliate-form-modal [isVisible]="showFormModal()" mode="create" [prefill]="formPrefill()"
+  [createFn]="approveFromForm" [reviewNotes]="reviewNotes()" (saved)="onFormSaved()" (closed)="onFormClosed()" />

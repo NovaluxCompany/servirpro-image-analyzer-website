@@ -48,6 +48,27 @@
       </div>
       }
 
+      @if (reviewNotes(); as notes) {
+      <div class="px-4 py-3 text-sm border rounded-xl border-amber-200 bg-amber-50 text-amber-900" data-testid="notas-solicitud">
+        <p class="font-semibold">Solicitud de WhatsApp #{{ notes.requestId }}: revisa antes de crear</p>
+        <p class="mt-0.5 text-xs text-amber-800">Los datos vienen de lo que leyó la IA. Corrige aquí lo que esté mal: nada se guarda hasta que pulses Crear.</p>
+        <ul class="mt-2 space-y-1">
+          @if (notes.missing.length) {
+            <li><span class="font-semibold text-red-700">Completar:</span> {{ notes.missing.join(', ') }}</li>
+          }
+          @if (notes.doubtful.length) {
+            <li><span class="font-semibold">Confirmar (la IA no estaba segura):</span> {{ notes.doubtful.join(', ') }}</li>
+          }
+          @for (note of notes.notes; track note) {
+            <li>{{ note }}</li>
+          }
+          @if (!notes.missing.length && !notes.doubtful.length && !notes.notes.length) {
+            <li>No se detectaron problemas: igual revisa que todo esté bien escrito.</li>
+          }
+        </ul>
+      </div>
+      }
+
       <form [formGroup]="form">
 
         <!-- SECCION 1: DATOS PERSONALES -->
@@ -594,6 +615,13 @@
                     }
                   </div>
                 </div>
+                }
+
+                @if (prefill()?.attachedDocumentName; as attachedName) {
+                <p class="mb-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                  El PDF de la solicitud (<span class="font-semibold">{{ attachedName }}</span>) se adjunta
+                  automáticamente al crear el afiliado. Aquí puedes agregar otros documentos si hace falta.
+                </p>
                 }
 
                 <!-- Zona de carga: siempre es el botón para agregar (más) archivos -->
