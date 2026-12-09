@@ -130,6 +130,12 @@ export interface AffiliationRequestParsedData {
   phone: string | null;
   email: string | null;
   address: string | null;
+  originId?: number | null;
+  /** YYYY-MM-DD */
+  originDate?: string | null;
+  grouperId?: number | null;
+  /** Cargo u oficio (lo pide la ARL). */
+  occupation?: string | null;
   /** Campos que la IA marcó como dudosos. */
   uncertainFields: string[];
 }
@@ -160,6 +166,9 @@ export interface AffiliationRequestProposedData {
   grouperId: number | null;
   companyId: number | null;
   originId: number | null;
+  /** YYYY-MM-DD */
+  originDate?: string | null;
+  occupation?: string | null;
 }
 
 export interface AffiliationRequestEvent {
@@ -213,6 +222,7 @@ export interface AffiliationRequestDetail {
   pensionName: string | null;
   compensationBoxName: string | null;
   cityName: string | null;
+  originName?: string | null;
   affiliationId: number | null;
   reviewedAt: string | null;
   rejectionReason: string | null;

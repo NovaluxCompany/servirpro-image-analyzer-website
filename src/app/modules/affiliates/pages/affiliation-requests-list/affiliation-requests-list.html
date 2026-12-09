@@ -37,109 +37,166 @@
     </div>
 
     <!-- Pestañas por estado + búsqueda -->
-    <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-4 mb-4">
-      <div class="flex flex-wrap items-center gap-2">
+    <div class="flex flex-wrap items-center gap-3 mb-4">
+      <div class="flex flex-wrap items-center gap-1 p-1 bg-white border border-gray-200 rounded-xl shadow-sm" role="tablist">
         @for (tab of tabs; track tab.key) {
-          <button type="button" (click)="selectTab(tab)"
+          <button type="button" role="tab" (click)="selectTab(tab)" [attr.aria-selected]="tab.key === activeTab().key"
             [class]="tab.key === activeTab().key
-              ? 'inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold text-white bg-blue-700 rounded-lg'
-              : 'inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200'">
+              ? 'inline-flex items-center gap-2 px-3 py-1.5 text-sm font-semibold text-gray-900 bg-gray-100 rounded-lg'
+              : 'inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-500 rounded-lg hover:text-gray-800 hover:bg-gray-50'">
+            <span class="w-2 h-2 rounded-full" [class]="tab.dot"></span>
             {{ tab.label }}
-            <span [class]="tab.key === activeTab().key
-              ? 'px-1.5 py-0.5 text-xs font-semibold rounded-md bg-white/20'
-              : 'px-1.5 py-0.5 text-xs font-semibold rounded-md bg-white text-gray-600'">{{ tabCount(tab) }}</span>
+            <span class="min-w-[1.25rem] px-1.5 py-0.5 text-xs font-semibold text-center rounded-full"
+              [class]="tab.key === activeTab().key ? 'bg-white text-gray-900 shadow-sm' : 'bg-gray-100 text-gray-500'">{{ tabCount(tab) }}</span>
           </button>
         }
-        <div class="w-full sm:w-72 sm:ml-auto">
-          <input type="text" [(ngModel)]="filterSearch" (ngModelChange)="onFilterChange()"
-            placeholder="Cédula, nombre, asesor o teléfono..."
-            class="w-full px-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 h-[38px]">
-        </div>
+      </div>
+      <div class="relative w-full sm:w-80 sm:ml-auto">
+        <svg class="absolute w-4 h-4 text-gray-400 -translate-y-1/2 left-3 top-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15z" />
+        </svg>
+        <input type="text" [(ngModel)]="filterSearch" (ngModelChange)="onFilterChange()"
+          placeholder="Buscar por cédula, nombre, asesor o teléfono"
+          class="w-full pl-9 pr-3 text-sm bg-white border border-gray-200 rounded-xl shadow-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 h-[42px]">
       </div>
     </div>
 
-    <!-- Tabla -->
-    <div class="bg-white rounded-2xl shadow-sm border border-gray-200">
+    <!-- Bandeja -->
+    <div class="bg-white rounded-2xl shadow-sm border border-gray-200" data-testid="bandeja">
       <div class="flex items-center justify-between px-5 py-3 border-b border-gray-100">
         <p class="text-sm text-gray-500">
           @if (!isLoading()) {
-            Total: <span class="font-semibold text-gray-800">{{ totalItems() }}</span> solicitudes
-            &nbsp;&mdash;&nbsp; Página {{ currentPage() }} de {{ totalPages() || 1 }}
+            <span class="font-semibold text-gray-800">{{ totalItems() }}</span> {{ totalItems() === 1 ? 'solicitud' : 'solicitudes' }}
+            @if (totalPages() > 1) { · página {{ currentPage() }} de {{ totalPages() }} }
           }
         </p>
         <app-page-size-control [pageSize]="pageSize()" (pageSizeChange)="onPageSizeChange($event)" />
       </div>
       <app-table-scroll>
       <table class="min-w-full text-sm text-left">
-        <thead class="text-xs text-gray-500 uppercase bg-gray-50">
+        <thead class="text-[11px] font-semibold tracking-wide text-gray-500 uppercase bg-gray-50/80 border-b border-gray-100">
           <tr>
-            <th class="px-4 py-3">Acciones</th>
-            <th class="px-4 py-3">Recibida</th>
-            <th class="px-4 py-3">Asesor</th>
-            <th class="px-4 py-3">Documento</th>
-            <th class="px-4 py-3">Nombre</th>
-            <th class="px-4 py-3">Agrupadora</th>
-            <th class="px-4 py-3">Estado</th>
-            <th class="px-4 py-3">Novedades</th>
-            <th class="px-4 py-3">Archivos</th>
+            <th class="py-2.5 pl-5 pr-3">Afiliado</th>
+            <th class="px-3 py-2.5">Asesor</th>
+            <th class="px-3 py-2.5">Estado</th>
+            <th class="px-3 py-2.5">Pendientes</th>
+            <th class="px-3 py-2.5">Agrupadora</th>
+            <th class="px-3 py-2.5 text-center">Archivos</th>
+            <th class="px-3 py-2.5">Recibida</th>
+            <th class="py-2.5 pl-3 pr-5"><span class="sr-only">Abrir</span></th>
           </tr>
         </thead>
         <tbody class="divide-y divide-gray-100">
           @if (isLoading()) {
             @for (i of [1,2,3,4,5]; track i) {
               <tr class="animate-pulse">
-                <td class="px-4 py-3" colspan="9"><div class="h-4 bg-gray-100 rounded"></div></td>
+                <td class="py-4 pl-5 pr-3" colspan="8">
+                  <div class="flex items-center gap-3">
+                    <div class="w-40 h-3 bg-gray-100 rounded"></div>
+                    <div class="w-24 h-3 bg-gray-100 rounded"></div>
+                    <div class="w-20 h-3 ml-auto bg-gray-100 rounded"></div>
+                  </div>
+                </td>
               </tr>
             }
           } @else if (items().length === 0) {
             <tr>
-              <td class="px-4 py-10 text-center text-gray-400" colspan="9">
-                No hay solicitudes en esta pestaña.
+              <td class="px-4 py-14 text-center" colspan="8">
+                <div class="flex flex-col items-center gap-2 text-gray-400">
+                  <svg class="w-10 h-10" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M2.25 13.5h3.86a2.25 2.25 0 012.012 1.244l.256.512a2.25 2.25 0 002.013 1.244h3.218a2.25 2.25 0 002.013-1.244l.256-.512a2.25 2.25 0 012.013-1.244h3.859M2.25 13.5V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18v-4.5M2.25 13.5l2.394-7.183A2.25 2.25 0 016.78 4.8h10.44a2.25 2.25 0 012.136 1.517L21.75 13.5" />
+                  </svg>
+                  <p class="text-sm font-medium text-gray-500">No hay solicitudes en «{{ activeTab().label }}»</p>
+                  @if (filterSearch) { <p class="text-xs">Prueba con otra búsqueda.</p> }
+                </div>
               </td>
             </tr>
           } @else {
             @for (item of items(); track item.id) {
-              <tr class="hover:bg-gray-50 cursor-pointer" (click)="openDetail(item)">
-                <td class="px-4 py-3">
-                  <button type="button" (click)="openDetail(item); $event.stopPropagation()"
-                    class="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-900">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                    </svg>
-                    Ver
-                  </button>
-                </td>
-                <td class="px-4 py-3 text-gray-500 whitespace-nowrap">{{ item.createdAt | date:'dd/MM/yyyy HH:mm' }}</td>
-                <td class="px-4 py-3">
-                  @if (item.advisorName) {
-                    <span class="text-gray-900">{{ item.advisorName }}</span>
+              <tr class="transition-colors border-l-4 cursor-pointer group hover:bg-blue-50/40" [class]="statusAccent(item.status)"
+                (click)="openDetail(item)" (keydown.enter)="openDetail(item)" tabindex="0">
+                <!-- Afiliado -->
+                <td class="py-3 pl-4 pr-3 max-w-[280px]">
+                  @if (item.fullName) {
+                    <p class="font-semibold text-gray-900 truncate" [title]="item.fullName">{{ item.fullName }}</p>
                   } @else {
-                    <span class="text-red-700">Número no registrado</span>
+                    <p class="italic text-gray-400 truncate" [title]="item.textPreview || ''">{{ isInProgress(item.status) ? 'Leyendo…' : 'Sin nombre leído' }}</p>
                   }
-                  <div class="text-xs text-gray-400">{{ item.fromPhone || '—' }}</div>
+                  <p class="mt-0.5 text-xs text-gray-500 font-mono tabular-nums">
+                    {{ item.documentNumber || 'Sin documento' }} <span class="font-sans text-gray-400">· #{{ item.id }}</span>
+                  </p>
                 </td>
-                <td class="px-4 py-3 text-gray-600">{{ item.documentNumber || '—' }}</td>
-                <td class="px-4 py-3 text-gray-900 max-w-[240px] truncate" [title]="item.fullName || item.textPreview || ''">
-                  {{ item.fullName || '—' }}
+                <!-- Asesor -->
+                <td class="px-3 py-3">
+                  <div class="flex items-center gap-2.5">
+                    <span class="flex items-center justify-center flex-none text-xs font-semibold rounded-full w-8 h-8"
+                      [class]="item.advisorName ? 'bg-indigo-50 text-indigo-700' : 'bg-red-50 text-red-600'">
+                      {{ item.advisorName ? initials(item.advisorName) : '!' }}
+                    </span>
+                    <div class="min-w-0">
+                      @if (item.advisorName) {
+                        <p class="text-gray-800 truncate">{{ item.advisorName }}</p>
+                      } @else {
+                        <p class="font-medium text-red-700">Número no registrado</p>
+                      }
+                      <p class="text-xs text-gray-400 tabular-nums">{{ item.fromPhone || '—' }}</p>
+                    </div>
+                  </div>
                 </td>
-                <td class="px-4 py-3 text-gray-600">{{ item.grouperName || '—' }}</td>
-                <td class="px-4 py-3">
-                  <span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-md whitespace-nowrap" [class]="statusClass(item.status)">
+                <!-- Estado -->
+                <td class="px-3 py-3">
+                  <span class="inline-flex items-center gap-1.5 px-2 py-0.5 text-xs font-semibold rounded-full whitespace-nowrap" [class]="statusClass(item.status)">
+                    <span class="w-1.5 h-1.5 rounded-full" [class]="statusDot(item.status)" [class.animate-pulse]="isInProgress(item.status)"></span>
                     {{ statusLabel(item.status) }}
                   </span>
                   @if (item.failedStage || (isInProgress(item.status) && item.currentStage)) {
-                    <div class="mt-0.5 text-xs text-gray-400">{{ stageLabel(item.failedStage || item.currentStage) }}</div>
+                    <p class="mt-1 text-xs" [class]="item.failedStage ? 'text-red-600' : 'text-gray-400'">
+                      {{ item.failedStage ? 'Falló: ' : '' }}{{ stageLabel(item.failedStage || item.currentStage) }}
+                    </p>
                   }
                 </td>
-                <td class="px-4 py-3">
-                  @if (item.warningCount > 0) {
-                    <span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-md bg-amber-100 text-amber-800">{{ item.warningCount }}</span>
+                <!-- Pendientes -->
+                <td class="px-3 py-3">
+                  @if (item.warningCount > 0 && (item.status === 'PENDIENTE_REVISION' || item.status === 'FALLIDA')) {
+                    <span class="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-50 text-amber-800 ring-1 ring-inset ring-amber-200 whitespace-nowrap">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v3.75m0 3.75h.008M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /></svg>
+                      {{ item.warningCount }} {{ item.warningCount === 1 ? 'pendiente' : 'pendientes' }}
+                    </span>
+                  } @else if (item.status === 'PENDIENTE_REVISION') {
+                    <span class="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" /></svg>
+                      Lista para crear
+                    </span>
                   } @else {
-                    <span class="text-gray-400">0</span>
+                    <span class="text-gray-300">—</span>
                   }
                 </td>
-                <td class="px-4 py-3 text-gray-600">{{ item.fileCount }}</td>
+                <!-- Agrupadora -->
+                <td class="px-3 py-3">
+                  @if (item.grouperName) {
+                    <span class="text-gray-700">{{ item.grouperName }}</span>
+                  } @else {
+                    <span class="text-xs text-gray-400">Sin asignar</span>
+                  }
+                </td>
+                <!-- Archivos -->
+                <td class="px-3 py-3 text-center">
+                  <span class="inline-flex items-center gap-1 text-xs tabular-nums" [class]="item.fileCount ? 'text-gray-600' : 'text-gray-300'"
+                    [title]="item.fileCount + (item.fileCount === 1 ? ' archivo' : ' archivos')">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.375 12.739l-7.693 7.693a4.5 4.5 0 01-6.364-6.364l10.94-10.94A3 3 0 1119.5 7.372L8.552 18.32m.009-.01l-.01.01m5.699-9.941l-7.81 7.81a1.5 1.5 0 002.112 2.13" /></svg>
+                    {{ item.fileCount }}
+                  </span>
+                </td>
+                <!-- Recibida -->
+                <td class="px-3 py-3 whitespace-nowrap">
+                  <p class="text-gray-700">{{ timeAgo(item.createdAt) }}</p>
+                  <p class="text-xs text-gray-400 tabular-nums">{{ item.createdAt | date:'dd/MM/yyyy HH:mm' }}</p>
+                </td>
+                <td class="py-3 pl-3 pr-5 text-right">
+                  <svg class="inline w-4 h-4 text-gray-300 transition-transform group-hover:text-blue-600 group-hover:translate-x-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                  </svg>
+                </td>
               </tr>
             }
           }
@@ -336,10 +393,13 @@
             @if (d.pdfUrl) {
               <a [href]="d.pdfUrl" target="_blank" rel="noopener"
                 class="inline-flex items-center gap-1 text-sm font-medium text-blue-700 hover:text-blue-900">
-                Abrir PDF unificado
+                Abrir PDF de las fotos
               </a>
             }
           </div>
+          @if (attachmentsNote()) {
+            <p class="mb-2 text-xs text-gray-500" data-testid="adjuntos">{{ attachmentsNote() }}</p>
+          }
           @if (detailFiles().length === 0) {
             <p class="text-sm text-gray-400">La solicitud no trae fotos ni PDF.</p>
           } @else {
@@ -387,29 +447,54 @@
         </section>
         }
 
-        <section>
-          <button type="button" (click)="showHistory.set(!showHistory())"
-            class="flex items-center gap-1 text-sm font-semibold text-gray-700 hover:text-gray-900">
-            <svg class="w-4 h-4 transition-transform" [class.rotate-90]="showHistory()" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
-            Historial del procesamiento
+        <section class="border border-gray-200 rounded-xl" data-testid="historial">
+          <button type="button" (click)="showHistory.set(!showHistory())" [attr.aria-expanded]="showHistory()"
+            class="flex items-center w-full gap-3 px-4 py-3 text-left rounded-xl hover:bg-gray-50">
+            <svg class="flex-none w-4 h-4 text-gray-400 transition-transform" [class.rotate-90]="showHistory()" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+            <span class="text-sm font-semibold text-gray-800">Historial del procesamiento</span>
+            @if (timelineSummary(); as summary) {
+              <span class="inline-flex items-center gap-1.5 ml-auto text-xs" [class]="toneClass(summary.tone).text">
+                <span class="w-1.5 h-1.5 rounded-full" [class]="toneClass(summary.tone).dot"></span>
+                {{ summary.text }}
+              </span>
+            }
           </button>
           @if (showHistory()) {
-          <div class="mt-2">
-          <ol class="space-y-1.5 text-sm">
-            @for (event of d.events; track event.id) {
-              <li class="flex gap-3">
-                <span class="text-xs text-gray-400 whitespace-nowrap pt-0.5">{{ event.createdAt | date:'dd/MM HH:mm:ss' }}</span>
-                <span class="text-gray-700 break-words min-w-0">
-                  <span class="font-medium">{{ eventLabel(event) }}</span>
-                  @if (event.stage) { · {{ stageLabel(event.stage) }} }
-                  @if (event.attempt && event.attempt > 1) { · intento {{ event.attempt }} }
-                  @if (event.durationMs !== null) { · {{ event.durationMs }} ms }
-                  @if (event.message) { <span class="block text-xs text-gray-500">{{ event.message }}</span> }
-                </span>
-              </li>
-            }
-          </ol>
-          </div>
+            <div class="px-4 pt-1 pb-4 border-t border-gray-100">
+              @if (!timeline().length) {
+                <p class="pt-3 text-sm text-gray-400">Todavía no hay pasos registrados.</p>
+              }
+              <ol class="relative mt-2">
+                @for (step of timeline(); track step.id; let last = $last) {
+                  @if (step.dayLabel) {
+                    <li class="py-1 pl-8 text-[11px] font-semibold tracking-wide text-gray-400 uppercase">{{ step.dayLabel }}</li>
+                  }
+                  <li class="relative flex gap-3 pb-3">
+                    <!-- Línea que une los pasos -->
+                    @if (!last) {
+                      <span class="absolute left-[7px] top-4 -bottom-0 w-px bg-gray-200" aria-hidden="true"></span>
+                    }
+                    <span class="relative z-10 flex-none w-[15px] h-[15px] mt-0.5 rounded-full ring-4" [class]="toneClass(step.tone).dot + ' ' + toneClass(step.tone).ring"></span>
+                    <div class="flex-1 min-w-0">
+                      <div class="flex items-baseline justify-between gap-3">
+                        <p class="text-sm font-medium" [class]="toneClass(step.tone).text">{{ step.title }}</p>
+                        <span class="flex-none text-xs text-gray-400 tabular-nums">{{ step.time }}</span>
+                      </div>
+                      @if (step.detail) {
+                        <p class="mt-0.5 text-xs text-gray-500 break-words">{{ step.detail }}</p>
+                      }
+                      @if (step.meta.length) {
+                        <div class="flex flex-wrap gap-1 mt-1">
+                          @for (tag of step.meta; track tag) {
+                            <span class="px-1.5 py-0.5 text-[11px] text-gray-500 bg-gray-100 rounded">{{ tag }}</span>
+                          }
+                        </div>
+                      }
+                    </div>
+                  </li>
+                }
+              </ol>
+            </div>
           }
         </section>
       </div>

@@ -6,7 +6,6 @@ import { Observable, Subject, debounceTime, map } from 'rxjs';
 import { AffiliationRequestsService } from '../../services/affiliation-requests.service';
 import {
   AffiliationRequestDetail,
-  AffiliationRequestEvent,
   AffiliationRequestFileRead,
   AffiliationRequestListItem,
   AffiliationRequestMessage,
@@ -42,23 +41,30 @@ import {
   noticeHelp,
 } from '../../utils/affiliation-request-review.util';
 import { AffiliateReviewNotes } from '../../components/affiliate-form-modal/affiliate-form-modal';
+import {
+  TimelineTone,
+  buildTimeline,
+  summarizeTimeline,
+} from '../../utils/affiliation-request-timeline.util';
 
 const AUTO_REFRESH_INTERVAL_MS = 20_000;
 
 interface StatusTab {
   key: string;
   label: string;
+  /** Color del punto de la pestaña. */
+  dot: string;
   /** Vacío = todas. */
   statuses: AffiliationRequestStatus[];
 }
 
 const TABS: StatusTab[] = [
-  { key: 'review', label: 'Por revisar', statuses: ['PENDIENTE_REVISION'] },
-  { key: 'failed', label: 'Con error', statuses: ['FALLIDA'] },
-  { key: 'processing', label: 'En proceso', statuses: ['RECIBIDA', 'PROCESANDO'] },
-  { key: 'created', label: 'Creadas', statuses: ['CREADA_AUTO', 'CREADA'] },
-  { key: 'rejected', label: 'Rechazadas', statuses: ['RECHAZADA'] },
-  { key: 'all', label: 'Todas', statuses: [] },
+  { key: 'review', label: 'Por revisar', dot: 'bg-amber-500', statuses: ['PENDIENTE_REVISION'] },
+  { key: 'failed', label: 'Con error', dot: 'bg-red-500', statuses: ['FALLIDA'] },
+  { key: 'processing', label: 'En proceso', dot: 'bg-blue-500', statuses: ['RECIBIDA', 'PROCESANDO'] },
+  { key: 'created', label: 'Creadas', dot: 'bg-emerald-500', statuses: ['CREADA_AUTO', 'CREADA'] },
+  { key: 'rejected', label: 'Rechazadas', dot: 'bg-gray-400', statuses: ['RECHAZADA'] },
+  { key: 'all', label: 'Todas', dot: 'bg-gray-300', statuses: [] },
 ];
 
 const STATUS_LABELS: Record<AffiliationRequestStatus, string> = {
@@ -81,6 +87,35 @@ const STATUS_CLASSES: Record<AffiliationRequestStatus, string> = {
   FALLIDA: 'bg-red-100 text-red-800',
 };
 
+/** Franja de color a la izquierda de cada fila de la bandeja. */
+const STATUS_ACCENTS: Record<AffiliationRequestStatus, string> = {
+  RECIBIDA: 'border-l-blue-400',
+  PROCESANDO: 'border-l-blue-400',
+  PENDIENTE_REVISION: 'border-l-amber-400',
+  CREADA_AUTO: 'border-l-emerald-400',
+  CREADA: 'border-l-emerald-400',
+  RECHAZADA: 'border-l-gray-300',
+  FALLIDA: 'border-l-red-500',
+};
+
+const STATUS_DOTS: Record<AffiliationRequestStatus, string> = {
+  RECIBIDA: 'bg-blue-500',
+  PROCESANDO: 'bg-blue-500',
+  PENDIENTE_REVISION: 'bg-amber-500',
+  CREADA_AUTO: 'bg-emerald-500',
+  CREADA: 'bg-emerald-500',
+  RECHAZADA: 'bg-gray-400',
+  FALLIDA: 'bg-red-500',
+};
+
+const TONE_CLASSES: Record<TimelineTone, { dot: string; ring: string; text: string }> = {
+  neutral: { dot: 'bg-gray-400', ring: 'ring-gray-100', text: 'text-gray-700' },
+  success: { dot: 'bg-emerald-500', ring: 'ring-emerald-100', text: 'text-gray-800' },
+  warning: { dot: 'bg-amber-500', ring: 'ring-amber-100', text: 'text-gray-800' },
+  danger: { dot: 'bg-red-500', ring: 'ring-red-100', text: 'text-red-800' },
+  info: { dot: 'bg-blue-500', ring: 'ring-blue-100', text: 'text-gray-800' },
+};
+
 const STAGE_LABELS: Record<AffiliationRequestStage, string> = {
   MEDIOS: 'Descarga de archivos',
   LECTURA_MENSAJE: 'Lectura del mensaje',
@@ -89,18 +124,6 @@ const STAGE_LABELS: Record<AffiliationRequestStage, string> = {
   VALIDACION_EXTERNA: 'Consulta ADRES / RUAF',
   REGLAS: 'Reglas de agrupadora',
   DECISION: 'Decisión',
-};
-
-const EVENT_LABELS: Record<AffiliationRequestEvent['event'], string> = {
-  CREATED: 'Solicitud recibida',
-  STAGE_COMPLETED: 'Etapa terminada',
-  STAGE_FAILED: 'Etapa con error (se reintenta)',
-  TO_REVIEW: 'Enviada a revisión',
-  FAILED: 'Falló',
-  AUTO_CREATED: 'Afiliado creado automáticamente',
-  APPROVED: 'Afiliado creado por una persona',
-  REJECTED: 'Rechazada',
-  RETRIED: 'Reprocesada',
 };
 
 const SIDE_LABELS: Record<AffiliationRequestFileRead['side'], string> = {
@@ -158,6 +181,18 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
   /** Archivos (fotos y PDF) de la solicitud abierta. */
   detailFiles = computed(() => (this.detail()?.messages ?? []).filter((m) => m.isMedia));
 
+  /** Qué documentos quedarán adjuntos al afiliado al crearlo. */
+  attachmentsNote = computed(() => {
+    const stored = this.detailFiles().filter((m) => m.mediaStatus === 'STORED');
+    const photos = stored.filter((m) => this.isImage(m)).length;
+    const pdfs = stored.filter((m) => m.mimeType === 'application/pdf').length;
+    const parts = [
+      photos ? `el PDF con ${photos === 1 ? 'la foto' : `las ${photos} fotos`}` : '',
+      pdfs ? (pdfs === 1 ? 'el PDF que envió el asesor, tal cual' : `los ${pdfs} PDF que envió el asesor, tal cual`) : '',
+    ].filter(Boolean);
+    return parts.length ? `Al crear el afiliado se adjuntan ${parts.join(' y ')}.` : '';
+  });
+
   // Con `?? []`: una solicitud que falló antes de leer no trae este bloque.
   detailBeneficiaries = computed(() => this.detail()?.documentsData?.beneficiaries ?? []);
 
@@ -167,6 +202,12 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
   infoNotices = computed(() => (this.detail()?.observations ?? []).filter((o) => !isWarning(o)));
   showInfoNotices = signal(false);
   showHistory = signal(false);
+  /** Historial como línea de tiempo (más reciente abajo) y su resumen en una línea. */
+  timeline = computed(() => buildTimeline(this.detail()?.events ?? []));
+  timelineSummary = computed(() => {
+    const d = this.detail();
+    return d ? summarizeTimeline(d.events, d.status) : null;
+  });
 
   /** Datos del afiliado con su estado (leído, falta, dudoso) y de dónde salieron. */
   reviewSummary = computed(() => {
@@ -319,6 +360,8 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
     this.showRejectForm.set(false);
     this.rejectReason = '';
     this.detail.set(null);
+    // Si falló, lo primero que se quiere ver es dónde: el historial abre solo.
+    this.showHistory.set(item.status === 'FALLIDA');
     this.loadDetail(item.id);
   }
 
@@ -429,6 +472,7 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
     const p = d.proposedData;
     const m = d.parsedData;
     const holder = d.documentsData?.holder ?? null;
+    const cargo = p?.occupation ?? m?.occupation;
     return {
       documentType: p?.documentType ?? m?.documentType ?? holder?.documentType,
       documentNumber: p?.documentNumber ?? m?.documentNumber ?? holder?.documentNumber,
@@ -440,7 +484,8 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
       email: p?.email ?? m?.email,
       address: p?.address ?? m?.address,
       reference: p?.reference ?? m?.reference,
-      observation: `Solicitud por WhatsApp #${d.id}`,
+      // El afiliado no tiene campo de cargo: va en la observación.
+      observation: [`Solicitud por WhatsApp #${d.id}.`, cargo && `Cargo: ${cargo}.`].filter(Boolean).join(' '),
       departmentCode: p?.departmentCode ?? m?.departmentCode,
       cityCode: p?.cityCode ?? m?.cityCode,
       planId: p?.planId ?? m?.planId,
@@ -449,8 +494,9 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
       compensationBoxId: p?.compensationBoxId ?? m?.compensationBoxId,
       arl: p?.arl ?? m?.arlRisk,
       companyId: p?.companyId,
-      grouperId: p?.grouperId ?? d.grouperId,
-      originId: p?.originId,
+      grouperId: p?.grouperId ?? d.grouperId ?? m?.grouperId,
+      originId: p?.originId ?? m?.originId,
+      originDate: p?.originDate ?? m?.originDate,
       fidelizadorId: p?.fidelizadorId,
       advisorId: p?.advisorId ?? d.advisorId,
       attachedDocumentName: d.pdfPath ? d.pdfPath.split('/').pop() : null,
@@ -462,16 +508,42 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
     return STATUS_LABELS[status] ?? status;
   }
 
+  statusAccent(status: AffiliationRequestStatus): string {
+    return STATUS_ACCENTS[status] ?? 'border-l-gray-200';
+  }
+
+  statusDot(status: AffiliationRequestStatus): string {
+    return STATUS_DOTS[status] ?? 'bg-gray-400';
+  }
+
+  toneClass(tone: TimelineTone): { dot: string; ring: string; text: string } {
+    return TONE_CLASSES[tone];
+  }
+
+  /** Iniciales para el avatar del asesor. */
+  initials(name: string | null): string {
+    if (!name) return '?';
+    const words = name.trim().split(/\s+/).filter(Boolean);
+    return ((words[0]?.[0] ?? '') + (words.length > 1 ? words[words.length - 1][0] : '')).toUpperCase();
+  }
+
+  /** "hace 5 min", "hace 3 h", "ayer", "hace 4 días". */
+  timeAgo(value: string): string {
+    const minutes = Math.round((Date.now() - new Date(value).getTime()) / 60000);
+    if (minutes < 1) return 'ahora';
+    if (minutes < 60) return `hace ${minutes} min`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `hace ${hours} h`;
+    const days = Math.round(hours / 24);
+    return days === 1 ? 'ayer' : `hace ${days} días`;
+  }
+
   statusClass(status: AffiliationRequestStatus): string {
     return STATUS_CLASSES[status] ?? 'bg-gray-100 text-gray-700';
   }
 
   stageLabel(stage: string | null | undefined): string {
     return stage ? (STAGE_LABELS[stage as AffiliationRequestStage] ?? stage) : '';
-  }
-
-  eventLabel(event: AffiliationRequestEvent): string {
-    return EVENT_LABELS[event.event] ?? event.event;
   }
 
   isInProgress(status: AffiliationRequestStatus): boolean {

@@ -124,6 +124,11 @@ export function noticeHelp(observation: AffiliationRequestObservation): NoticeHe
   return NOTICE_HELP[observation.code] ?? { title: observation.message, how: null };
 }
 
+/** Título legible de una novedad a partir de su código (para el historial). */
+export function noticeTitleByCode(code: string): string {
+  return NOTICE_HELP[code]?.title ?? code.replace(/_/g, ' ').toLowerCase();
+}
+
 export function isWarning(observation: AffiliationRequestObservation): boolean {
   return observation.severity !== 'info';
 }
@@ -146,6 +151,10 @@ const AI_FIELD_LABELS: Record<string, string> = {
   phone: 'Teléfono',
   email: 'Correo',
   address: 'Dirección',
+  origin: 'Origen',
+  origin_date: 'Fecha de origen',
+  grouper: 'Agrupadora',
+  occupation: 'Cargo',
 };
 
 /** "plan_id" y "plan" son el mismo campo: la IA a veces usa uno u otro. */
@@ -228,13 +237,16 @@ export function buildReviewSummary(d: AffiliationRequestDetail): ReviewSummary {
     { label: 'Riesgo ARL', value: p?.arl ?? m?.arlRisk, required: planName.includes('ARL'), source: 'Mensaje' },
     { label: 'Fondo de pensiones', value: d.pensionName, required: false, source: 'Mensaje' },
     { label: 'Caja de compensación', value: d.compensationBoxName, required: false, source: 'Mensaje' },
+    { label: 'Cargo', value: p?.occupation ?? m?.occupation, required: planName.includes('ARL'), source: 'Mensaje' },
     { label: 'Ciudad', value: city, required: true, unresolved: !p?.cityCode && !m?.cityCode, source: 'Mensaje' },
     { label: 'Referencia', value: p?.reference ?? m?.reference, required: false, source: 'Mensaje' },
     { label: 'Teléfono', value: p?.phone ?? m?.phone, required: false, source: 'Mensaje' },
     { label: 'Correo', value: p?.email ?? m?.email, required: false, source: 'Mensaje' },
     { label: 'Dirección', value: p?.address ?? m?.address, required: false, source: 'Mensaje' },
+    { label: 'Origen', value: d.originName, required: true, source: (m?.originId ? 'Mensaje' : 'Sistema') },
+    { label: 'Fecha de origen', value: formatDay(p?.originDate ?? m?.originDate ?? null), required: false, source: 'Mensaje' },
     { label: 'Categoría', value: d.category, required: false, source: 'Sistema' },
-    { label: 'Agrupadora', value: d.grouperName, required: true, source: 'Sistema' },
+    { label: 'Agrupadora', value: d.grouperName, required: true, source: (m?.grouperId ? 'Mensaje' : 'Sistema') },
   ];
 
   const missing: string[] = [];

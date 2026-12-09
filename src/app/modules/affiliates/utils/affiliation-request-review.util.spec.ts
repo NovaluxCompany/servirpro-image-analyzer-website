@@ -22,6 +22,7 @@ const base = (overrides: Partial<AffiliationRequestDetail> = {}): AffiliationReq
       pensionId: null,
       compensationBoxId: null,
       arlRisk: 1,
+      occupation: 'Mensajero',
       cityText: 'Bogota',
       departmentText: null,
       cityCode: '11001',
@@ -89,7 +90,7 @@ describe('buildReviewSummary', () => {
     expect(row('EPS')).toMatchObject({ value: '—', state: 'missing' });
     // La agrupadora la pide el formulario.
     expect(row('Agrupadora').state).toBe('missing');
-    expect(missing).toEqual(['EPS', 'Agrupadora']);
+    expect(missing).toEqual(['EPS', 'Origen', 'Agrupadora']);
     // La IA dudó del plan y del tipo: con valor, se marcan para revisar.
     expect(row('Plan')).toMatchObject({ value: 'EPS + ARL', state: 'doubtful' });
     expect(row('Tipo de afiliado')).toMatchObject({ value: 'Dependiente', state: 'doubtful' });
@@ -98,8 +99,18 @@ describe('buildReviewSummary', () => {
     expect(row('Correo')).toMatchObject({ value: '—', state: 'empty', source: null });
   });
 
+  it('el cargo solo es obligatorio si el plan trae ARL', () => {
+    const missingFor = (planName: string) => {
+      const d = base({ planName, grouperName: 'Gestión', originName: 'Referido' });
+      d.parsedData!.occupation = null;
+      return buildReviewSummary(d).missing;
+    };
+    expect(missingFor('ARL')).toContain('Cargo');
+    expect(missingFor('EPS')).not.toContain('Cargo');
+  });
+
   it('la EPS y el riesgo ARL solo son obligatorios si el plan los trae', () => {
-    const { missing } = buildReviewSummary(base({ planName: 'ARL', grouperName: 'Gestión' }));
+    const { missing } = buildReviewSummary(base({ planName: 'ARL', grouperName: 'Gestión', originName: 'Referido' }));
     expect(missing).toEqual([]);
   });
 
@@ -112,11 +123,22 @@ describe('buildReviewSummary', () => {
     expect(row).toMatchObject({ value: 'Bogta', state: 'missing' });
   });
 
+  it('origen, fecha de origen y agrupadora escritos por el asesor salen como "Mensaje"', () => {
+    const d = base({ originName: 'Meta', grouperName: 'Gestión' });
+    d.parsedData!.originId = 1;
+    d.parsedData!.originDate = '2026-12-05';
+    d.parsedData!.grouperId = 3;
+    const row = (label: string) => buildReviewSummary(d).rows.find((r) => r.label === label)!;
+    expect(row('Origen')).toMatchObject({ value: 'Meta', state: 'ok', source: 'Mensaje' });
+    expect(row('Fecha de origen')).toMatchObject({ value: '05/12/2026', source: 'Mensaje' });
+    expect(row('Agrupadora')).toMatchObject({ value: 'Gestión', source: 'Mensaje' });
+  });
+
   it('sin lectura (falló antes) todo lo obligatorio queda como faltante', () => {
     const { missing } = buildReviewSummary(
       base({ parsedData: null, documentsData: null, proposedData: null, planName: null, cityName: null }),
     );
-    expect(missing).toEqual(['Documento', 'Nombre', 'Fecha de nacimiento', 'Sexo', 'Plan', 'Ciudad', 'Agrupadora']);
+    expect(missing).toEqual(['Documento', 'Nombre', 'Fecha de nacimiento', 'Sexo', 'Plan', 'Ciudad', 'Origen', 'Agrupadora']);
   });
 });
 
