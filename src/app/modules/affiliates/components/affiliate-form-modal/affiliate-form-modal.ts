@@ -55,6 +55,8 @@ export interface AffiliateFormPrefill {
   companyId?: number | null;
   grouperId?: number | null;
   originId?: number | null;
+  /** YYYY-MM-DD */
+  originDate?: string | null;
   fidelizadorId?: number | null;
   advisorId?: number | null;
   /** Nombre del documento que el servidor adjuntará al crear (el PDF de la solicitud). */
@@ -759,6 +761,8 @@ export class AffiliateFormModalComponent implements OnInit {
       grouperId: id(p.grouperId),
       originId: p.originId ?? null,
     });
+    // Después del origen: al cambiarlo, el formulario limpia la fecha si ese origen no la usa.
+    if (p.originDate) this.form.get('originDate')?.setValue(p.originDate);
 
     if (p.departmentCode) {
       this.form.get('departmentCode')?.setValue(p.departmentCode, { emitEvent: false });
