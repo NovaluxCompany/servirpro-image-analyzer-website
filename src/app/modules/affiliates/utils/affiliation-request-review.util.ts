@@ -98,6 +98,26 @@ const NOTICE_HELP: Record<string, NoticeHelp> = {
     title: 'Faltan datos para crear el afiliado',
     how: 'Complétalos en el formulario.',
   },
+  REINGRESO: {
+    title: 'Es un reingreso',
+    how: 'No se crea un afiliado: se reactiva el que ya existe con la fecha de ingreso del día del mensaje.',
+  },
+  REINGRESO_DATOS_FALTANTES: {
+    title: 'Al plan le faltan datos',
+    how: 'El cargo lo puedes escribir aquí abajo. EPS y riesgo ARL se completan después en Afiliados → Editar.',
+  },
+  REINGRESO_SIN_AFILIADO: {
+    title: 'Dice REINGRESO pero no hay ningún afiliado con ese documento',
+    how: 'Revisa el número con el asesor. Si es una persona nueva, créala con «Revisar y crear afiliado».',
+  },
+  REINGRESO_YA_ACTIVO: {
+    title: 'Dice REINGRESO pero el afiliado ya está activo',
+    how: 'No hay nada que reactivar: confirma con el asesor y rechaza la solicitud o edita el afiliado.',
+  },
+  REINGRESO_SIN_DOCUMENTO: {
+    title: 'Dice REINGRESO pero no trae el número de documento',
+    how: 'Pídele al asesor el documento y que lo reenvíe, o búscalo en Afiliados.',
+  },
   AGRUPADORA_SIN_REGLAS: {
     title: 'La agrupadora la eliges tú',
     how: 'Aún no hay reglas automáticas: elige Gestión, CYA o Servirpro en el formulario.',

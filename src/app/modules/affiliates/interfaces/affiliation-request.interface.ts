@@ -39,6 +39,8 @@ export interface AffiliationRequestListItem {
   documentNumber: string | null;
   fullName: string | null;
   textPreview: string | null;
+  /** El mensaje dice REINGRESO. */
+  isReentry?: boolean;
   /** Novedades que impiden la creación automática (las informativas no cuentan). */
   warningCount: number;
   fileCount: number;
@@ -169,6 +171,27 @@ export interface AffiliationRequestProposedData {
   /** YYYY-MM-DD */
   originDate?: string | null;
   occupation?: string | null;
+  /** Solo en reingresos (el mensaje dice REINGRESO). */
+  reentry?: AffiliationRequestReentry | null;
+}
+
+/** Reingreso: la afiliación inactiva que se reactiva en vez de crear una nueva. */
+export interface AffiliationRequestReentry {
+  /** null si con ese documento no hay ninguna afiliación. */
+  affiliationId: number | null;
+  /** true si ya estaba activa: no hay nada que reactivar. */
+  isActive: boolean | null;
+  documentType: string | null;
+  documentNumber: string | null;
+  fullName: string | null;
+  currentPlanId: number | null;
+  currentPlanName: string | null;
+  currentReference: string | null;
+  /** YYYY-MM-DD */
+  currentEntryDate: string | null;
+  inactiveSince: string | null;
+  /** YYYY-MM-DD: el día en que llegó el mensaje. */
+  newEntryDate: string;
 }
 
 export interface AffiliationRequestEvent {

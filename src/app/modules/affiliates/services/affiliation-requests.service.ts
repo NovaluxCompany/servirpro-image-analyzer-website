@@ -60,6 +60,18 @@ export class AffiliationRequestsService {
       .pipe(catchError(this.handleError));
   }
 
+  /** Reingreso: reactiva la afiliación existente (con lo que se corrija acá). */
+  reactivate(
+    id: number,
+    body: { planId?: number; reference?: string; profession?: string },
+  ): Observable<AffiliationRequestActionResult> {
+    return this._http
+      .post<AffiliationRequestActionResult>(`${this.baseUrl}/${id}/reactivate`, body, {
+        headers: this.getHeaders(),
+      })
+      .pipe(catchError(this.handleError));
+  }
+
   reject(id: number, reason: string): Observable<AffiliationRequestActionResult> {
     return this._http
       .post<AffiliationRequestActionResult>(

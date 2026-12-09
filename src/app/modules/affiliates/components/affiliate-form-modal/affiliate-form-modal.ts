@@ -45,6 +45,8 @@ export interface AffiliateFormPrefill {
   address?: string | null;
   reference?: string | null;
   observation?: string | null;
+  /** Cargo u oficio (lo pide la ARL). */
+  profession?: string | null;
   departmentCode?: string | null;
   cityCode?: string | null;
   planId?: number | null;
@@ -755,6 +757,8 @@ export class AffiliateFormModalComponent implements OnInit {
         compensationBoxId: id(p.compensationBoxId),
         arl: p.arl ?? null,
       });
+      // Después del plan: el formulario borra el cargo si el plan no lleva ARL.
+      if (p.profession) this.form.get('profession')?.setValue(p.profession);
     }
     this.form.patchValue({
       companyId: id(p.companyId),
