@@ -30,6 +30,8 @@ export interface AffiliateReviewNotes {
   doubtful: string[];
   /** Otras indicaciones (agrupadora, fondo de pensiones...). */
   notes: string[];
+  /** Documentos de la solicitud para revisar contra el formulario (se abren en otra pestaña). */
+  documents?: Array<{ label: string; open: () => void }>;
 }
 
 /** Datos con los que se puede abrir el formulario ya lleno (ver input `prefill`). */
@@ -51,6 +53,8 @@ export interface AffiliateFormPrefill {
   documentExpDate?: string | null;
   /** WhatsApp de certificados con indicativo (573001234567). */
   whatsappNumber?: string | null;
+  /** Su indicativo, si ya se conoce (si no, se busca en el catálogo). */
+  whatsappCountryCode?: string | null;
   departmentCode?: string | null;
   cityCode?: string | null;
   planId?: number | null;
@@ -607,7 +611,14 @@ export class AffiliateFormModalComponent implements OnInit {
 
     this.form.get('fidelizadorId')?.valueChanges.subscribe((fidelizadorId) => {
       this.form.get('advisorId')?.setValue('', { emitEvent: false });
-      this.loadAdvisorsForFidelizador(fidelizadorId).subscribe();
+      this.loadAdvisorsForFidelizador(fidelizadorId).subscribe((advisors) => {
+        // Solicitud de WhatsApp sin fidelización definida: el asesor ya se
+        // conoce (el que envió), así que se marca apenas se elige la fidelización.
+        const pending = this.pendingAdvisorId;
+        if (pending && advisors.some((advisor) => String(advisor.id) === pending)) {
+          this.form.get('advisorId')?.setValue(pending);
+        }
+      });
     });
 
     this.form.get('affiliateType')?.valueChanges.subscribe((type) => {
@@ -730,6 +741,9 @@ export class AffiliateFormModalComponent implements OnInit {
    * el municipio cuando llegan los del departamento; el asesor cuando llegan
    * los del fidelizador.
    */
+  /** Asesor de la solicitud, para marcarlo cuando se elija la fidelización. */
+  private pendingAdvisorId: string | null = null;
+
   private applyPrefill(p: AffiliateFormPrefill): void {
     const text = (value: string | null | undefined) => value ?? '';
     const id = (value: number | null | undefined) => (value ? String(value) : '');
@@ -753,11 +767,20 @@ export class AffiliateFormModalComponent implements OnInit {
     });
     if (p.whatsappNumber) {
       // El formulario lleva el indicativo en su desplegable y el número local aparte.
-      const whatsapp = splitWhatsappNumber(p.whatsappNumber, null, this.whatsappKnownCodes);
-      this.form.patchValue({
-        whatsappCountryCode: whatsapp.countryCode,
-        whatsappNumber: whatsapp.localNumber,
-      });
+      const digits = p.whatsappNumber.replace(/\D/g, '');
+      const code =
+        p.whatsappCountryCode ??
+        [...this.whatsappKnownCodes]
+          .sort((a, b) => b.length - a.length)
+          .find((c) => digits.length > 10 && digits.startsWith(c));
+      // Con un indicativo que no está en el desplegable no se adivina: se deja vacío.
+      if (code && this.whatsappKnownCodes.includes(code)) {
+        const whatsapp = splitWhatsappNumber(digits, code, this.whatsappKnownCodes);
+        this.form.patchValue({
+          whatsappCountryCode: whatsapp.countryCode,
+          whatsappNumber: whatsapp.localNumber,
+        });
+      }
     }
 
     const plan = this.plans().find((item) => String(item.id) === id(p.planId));
@@ -791,6 +814,7 @@ export class AffiliateFormModalComponent implements OnInit {
       });
     }
 
+    this.pendingAdvisorId = p.advisorId ? id(p.advisorId) : null;
     if (p.fidelizadorId) {
       this.form.get('fidelizadorId')?.setValue(id(p.fidelizadorId), { emitEvent: false });
       this.loadAdvisorsForFidelizador(p.fidelizadorId).subscribe(() => {

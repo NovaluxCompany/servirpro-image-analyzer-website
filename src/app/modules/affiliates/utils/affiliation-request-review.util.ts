@@ -131,6 +131,14 @@ const NOTICE_HELP: Record<string, NoticeHelp> = {
     title: 'Aplican reglas de varias agrupadoras',
     how: 'Elige la correcta en el formulario.',
   },
+  WHATSAPP_INDICATIVO_NO_HABILITADO: {
+    title: 'El número de la referencia es de un país no habilitado',
+    how: 'Escribe el WhatsApp de certificados a mano, o habilita ese indicativo.',
+  },
+  FIDELIZADOR_AMBIGUO: {
+    title: 'El asesor trabaja con varias fidelizadoras',
+    how: 'Elige la fidelización en el formulario: el asesor se marca solo.',
+  },
   CREACION_AUTOMATICA_RECHAZADA: {
     title: 'No se pudo crear el afiliado automáticamente',
     how: 'Lee el motivo y corrige en el formulario.',

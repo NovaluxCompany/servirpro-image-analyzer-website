@@ -219,6 +219,63 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
   reentryPlanId: number | null = null;
   reentryReference = '';
   reentryProfession = '';
+  /** Ingreso a la empresa, YYYY-MM-DD. Por defecto el primero del mes; editable solo si el reingreso es ordinario. */
+  reentryCompanyEntryDate = '';
+  /** Datos completos del afiliado que reingresa, en dos grupos, para revisarlo sin salir de la solicitud. */
+  reentryDetails = computed(() => {
+    const c = this.reentry()?.current;
+    if (!c) return null;
+    const day = (value: string | null) => (value ? this.formatDay(value) : null);
+    const gender = c.gender === 'MASCULINO' ? 'Hombre' : c.gender === 'FEMENINO' ? 'Mujer' : c.gender;
+    const place = [c.cityName, c.departmentName !== c.cityName ? c.departmentName : null].filter(Boolean).join(', ');
+    const rows = (items: Array<[string, string | number | null | undefined]>) =>
+      items.map(([label, value]) => ({ label, value: value === null || value === undefined || value === '' ? '—' : String(value) }));
+    return [
+      {
+        title: 'Datos personales',
+        rows: rows([
+          ['Documento', [c.documentType, c.documentNumber].filter(Boolean).join(' ')],
+          ['Nombre', c.fullName],
+          ['Fecha de nacimiento', day(c.birthDate)],
+          ['Sexo', gender],
+          ['Fecha de expedición', day(c.documentExpDate)],
+          ['Ingreso a la empresa', day(c.companyEntryDate)],
+          ['Teléfono', c.phone],
+          ['Correo', c.email],
+          ['Dirección', c.address],
+          ['Ciudad', place],
+          ['WhatsApp certificados', c.whatsappNumber],
+        ]),
+      },
+      {
+        title: 'Afiliación',
+        rows: rows([
+          ['Tipo', c.affiliateType === 'DEPENDIENTE' ? 'Dependiente' : c.affiliateType === 'INDEPENDIENTE' ? 'Independiente' : c.affiliateType],
+          ['Categoría', c.category],
+          ['Plan', c.planName],
+          ['EPS', c.epsName],
+          ['Fondo de pensiones', c.pensionName],
+          ['Caja de compensación', c.compensationBoxName],
+          ['Riesgo ARL', c.arl],
+          ['Cargo', c.profession],
+          ['Agrupadora', c.grouperName],
+          ['Empresa', [c.companyName, c.branchName].filter(Boolean).join(' · ')],
+          ['Fidelización', c.fidelizadorName],
+          ['Asesor', c.advisorName],
+          ['Origen', [c.originLabel, day(c.originDate)].filter(Boolean).join(' · ')],
+          ['Afiliado desde', day(c.affiliatedSince)],
+          ['Motivo de la inactivación', c.deactivationReason],
+        ]),
+      },
+    ];
+  });
+  /** Solo los reingresos ordinarios permiten otra fecha de ingreso a la empresa. */
+  canEditReentryDate = computed(() => this.reentry()?.category === 'ORDINARIO');
+  /** Primero del mes del mensaje (lo calcula la API; este respaldo cubre solicitudes leídas antes). */
+  reentryFirstOfMonth = computed(() => {
+    const r = this.reentry();
+    return r ? (r.newCompanyEntryDate ?? `${r.newEntryDate.slice(0, 8)}01`) : '';
+  });
   confirmReactivate = signal(false);
   /** Historial como línea de tiempo (más reciente abajo) y su resumen en una línea. */
   timeline = computed(() => buildTimeline(this.detail()?.events ?? []));
@@ -245,8 +302,55 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
     const notes = this.pendingNotices()
       .filter((o) => !covered.includes(o.code))
       .map((o) => noticeHelp(o).how ?? noticeHelp(o).title);
-    return { requestId: d.id, missing, doubtful, notes: [...new Set(notes)] };
+    const documents = this.hasRequestDocuments()
+      ? [{ label: 'Ver documento completo (PDF)', open: () => this.openRequestPdf() }]
+      : [];
+    return { requestId: d.id, missing, doubtful, notes: [...new Set(notes)], documents };
   });
+
+  /** La solicitud trae algo que ver: el PDF armado con las fotos o algún PDF del asesor. */
+  hasRequestDocuments = computed(() => {
+    const d = this.detail();
+    return !!d && (!!d.pdfPath || (d.messages ?? []).some((m) => m.isMedia && m.mimeType === 'application/pdf'));
+  });
+
+  /** El PDF completo de la solicitud (fotos + PDFs recibidos), en otra pestaña. */
+  openRequestPdf(): void {
+    const d = this.detail();
+    if (d) this.openPdfInTab(this._service.getPdf(d.id));
+  }
+
+  /** Reingreso: los documentos guardados del afiliado, en un solo PDF. */
+  openAffiliatePdf(): void {
+    const d = this.detail();
+    if (d) this.openPdfInTab(this._service.getAffiliatePdf(d.id));
+  }
+
+  /**
+   * La pestaña se abre antes de pedir el PDF para que el navegador no la
+   * bloquee como ventana emergente; al llegar, se le pone el archivo.
+   */
+  private openPdfInTab(pdf$: Observable<Blob>): void {
+    const tab = this.openBlankTab();
+    pdf$.subscribe({
+      next: (blob) => {
+        const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+        if (tab) tab.location.href = url;
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      },
+      error: (err) => {
+        tab?.close();
+        this._toast.showError(err.message ?? 'No se pudo abrir el documento.');
+      },
+    });
+  }
+
+  private openBlankTab(): Window | null {
+    const tab = window.open('', '_blank');
+    // La pestaña nueva no puede tocar esta (la URL que se le pone es de afuera).
+    if (tab) tab.opener = null;
+    return tab;
+  }
 
   /**
    * Con lo que se envía el formulario cuando se abre desde una solicitud: va
@@ -445,6 +549,7 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
     this.reentryPlanId = p.planId ?? p.reentry.currentPlanId ?? null;
     this.reentryReference = p.reference ?? '';
     this.reentryProfession = p.occupation ?? '';
+    this.reentryCompanyEntryDate = p.reentry.newCompanyEntryDate ?? `${p.reentry.newEntryDate.slice(0, 8)}01`;
     if (!this.reentryPlans().length) {
       this._members.getPlans().subscribe({
         next: (plans) =>
@@ -474,6 +579,12 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
         planId: this.reentryPlanId ?? undefined,
         reference: this.reentryReference.trim() || undefined,
         profession: this.reentryProfession.trim() || undefined,
+        companyEntryDate:
+          this.canEditReentryDate() &&
+          this.reentryCompanyEntryDate &&
+          this.reentryCompanyEntryDate !== this.reentryFirstOfMonth()
+            ? this.reentryCompanyEntryDate
+            : undefined,
       })
       .subscribe({
         next: () => {
@@ -558,6 +669,7 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
       reference: p?.reference ?? m?.reference,
       // Los certificados se envían al celular de la referencia.
       whatsappNumber: p?.whatsappNumber ?? extractWhatsappNumber(p?.reference ?? m?.reference),
+      whatsappCountryCode: p?.whatsappCountryCode ?? null,
       documentExpDate: p?.documentExpDate ?? holder?.issueDate,
       observation: `Solicitud por WhatsApp #${d.id}`,
       // El cargo es la profesión del afiliado.

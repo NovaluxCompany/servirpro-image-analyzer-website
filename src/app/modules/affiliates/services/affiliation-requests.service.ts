@@ -42,6 +42,20 @@ export class AffiliationRequestsService {
       .pipe(catchError(this.handleError));
   }
 
+  /** Todo lo que mandó el asesor (fotos y PDFs) en un solo PDF. */
+  getPdf(id: number): Observable<Blob> {
+    return this._http
+      .get(`${this.baseUrl}/${id}/pdf`, { headers: this.getHeaders(), responseType: 'blob' })
+      .pipe(catchError(this.handleError));
+  }
+
+  /** Reingreso: los documentos guardados del afiliado en un solo PDF. */
+  getAffiliatePdf(id: number): Observable<Blob> {
+    return this._http
+      .get(`${this.baseUrl}/${id}/affiliate-pdf`, { headers: this.getHeaders(), responseType: 'blob' })
+      .pipe(catchError(this.handleError));
+  }
+
   getById(id: number): Observable<AffiliationRequestDetail> {
     return this._http
       .get<AffiliationRequestDetail>(`${this.baseUrl}/${id}`, { headers: this.getHeaders() })
@@ -63,7 +77,7 @@ export class AffiliationRequestsService {
   /** Reingreso: reactiva la afiliación existente (con lo que se corrija acá). */
   reactivate(
     id: number,
-    body: { planId?: number; reference?: string; profession?: string },
+    body: { planId?: number; reference?: string; profession?: string; companyEntryDate?: string },
   ): Observable<AffiliationRequestActionResult> {
     return this._http
       .post<AffiliationRequestActionResult>(`${this.baseUrl}/${id}/reactivate`, body, {

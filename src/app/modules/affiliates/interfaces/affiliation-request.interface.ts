@@ -173,8 +173,10 @@ export interface AffiliationRequestProposedData {
   occupation?: string | null;
   /** Fecha de expedición del documento (YYYY-MM-DD), leída de la foto. */
   documentExpDate?: string | null;
-  /** WhatsApp de certificados: el celular de la referencia, con 57. */
+  /** WhatsApp de certificados: el número de la referencia, con indicativo. */
   whatsappNumber?: string | null;
+  /** Indicativo de ese número (del catálogo). */
+  whatsappCountryCode?: string | null;
   /** Solo en reingresos (el mensaje dice REINGRESO). */
   reentry?: AffiliationRequestReentry | null;
 }
@@ -196,6 +198,52 @@ export interface AffiliationRequestReentry {
   inactiveSince: string | null;
   /** YYYY-MM-DD: el día en que llegó el mensaje. */
   newEntryDate: string;
+  /** YYYY-MM-DD: ingreso a la empresa que tiene hoy. */
+  currentCompanyEntryDate?: string | null;
+  /** YYYY-MM-DD: el primero del mes del mensaje. */
+  newCompanyEntryDate?: string;
+  /** Con el plan del mensaje. Solo en los ORDINARIOS se puede cambiar la fecha de ingreso a la empresa. */
+  category?: 'ORDINARIO' | 'NO ORDINARIO' | 'RESOLUCION' | null;
+  /** YYYY-MM-DD de ingreso a la empresa con que quedó al reactivar. */
+  appliedCompanyEntryDate?: string;
+  /** Todo lo que hoy tiene el afiliado (antes de reactivar). */
+  current?: ReentryAffiliateSnapshot;
+}
+
+/** Datos del afiliado tal como están antes de reactivar (fechas YYYY-MM-DD). */
+export interface ReentryAffiliateSnapshot {
+  documentType: string | null;
+  documentNumber: string | null;
+  fullName: string | null;
+  birthDate: string | null;
+  gender: string | null;
+  documentExpDate: string | null;
+  companyEntryDate: string | null;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  cityName: string | null;
+  departmentName: string | null;
+  whatsappNumber: string | null;
+  profession: string | null;
+  affiliateType: string | null;
+  category: string | null;
+  planName: string | null;
+  epsName: string | null;
+  pensionName: string | null;
+  compensationBoxName: string | null;
+  arl: number | null;
+  grouperName: string | null;
+  companyName: string | null;
+  branchName: string | null;
+  advisorName: string | null;
+  fidelizadorName: string | null;
+  originLabel: string | null;
+  originDate: string | null;
+  affiliatedSince: string | null;
+  deactivationReason: string | null;
+  /** Documentos guardados en el afiliado. */
+  documents?: Array<{ id: number; fileName: string }>;
 }
 
 export interface AffiliationRequestEvent {
