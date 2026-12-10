@@ -47,6 +47,10 @@ export interface AffiliateFormPrefill {
   observation?: string | null;
   /** Cargo u oficio (lo pide la ARL). */
   profession?: string | null;
+  /** YYYY-MM-DD */
+  documentExpDate?: string | null;
+  /** WhatsApp de certificados con indicativo (573001234567). */
+  whatsappNumber?: string | null;
   departmentCode?: string | null;
   cityCode?: string | null;
   planId?: number | null;
@@ -745,7 +749,16 @@ export class AffiliateFormModalComponent implements OnInit {
       address: text(p.address),
       reference: text(p.reference),
       observation: text(p.observation),
+      documentExpDate: text(p.documentExpDate),
     });
+    if (p.whatsappNumber) {
+      // El formulario lleva el indicativo en su desplegable y el número local aparte.
+      const whatsapp = splitWhatsappNumber(p.whatsappNumber, null, this.whatsappKnownCodes);
+      this.form.patchValue({
+        whatsappCountryCode: whatsapp.countryCode,
+        whatsappNumber: whatsapp.localNumber,
+      });
+    }
 
     const plan = this.plans().find((item) => String(item.id) === id(p.planId));
     if (plan) {

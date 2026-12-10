@@ -171,6 +171,10 @@ export interface AffiliationRequestProposedData {
   /** YYYY-MM-DD */
   originDate?: string | null;
   occupation?: string | null;
+  /** Fecha de expedición del documento (YYYY-MM-DD), leída de la foto. */
+  documentExpDate?: string | null;
+  /** WhatsApp de certificados: el celular de la referencia, con 57. */
+  whatsappNumber?: string | null;
   /** Solo en reingresos (el mensaje dice REINGRESO). */
   reentry?: AffiliationRequestReentry | null;
 }

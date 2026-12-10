@@ -6,6 +6,7 @@ import { Observable, Subject, debounceTime, map } from 'rxjs';
 import { AffiliationRequestsService } from '../../services/affiliation-requests.service';
 import { AffiliateMembersService } from '../../services/affiliate-members.service';
 import { Plan } from '../../interfaces/catalog.interface';
+import { extractWhatsappNumber } from '../../utils/whatsapp-number.util';
 import {
   AffiliationRequestDetail,
   AffiliationRequestFileRead,
@@ -555,6 +556,9 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
       email: p?.email ?? m?.email,
       address: p?.address ?? m?.address,
       reference: p?.reference ?? m?.reference,
+      // Los certificados se envían al celular de la referencia.
+      whatsappNumber: p?.whatsappNumber ?? extractWhatsappNumber(p?.reference ?? m?.reference),
+      documentExpDate: p?.documentExpDate ?? holder?.issueDate,
       observation: `Solicitud por WhatsApp #${d.id}`,
       // El cargo es la profesión del afiliado.
       profession: cargo ?? null,

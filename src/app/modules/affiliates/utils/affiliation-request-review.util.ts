@@ -1,3 +1,4 @@
+import { extractWhatsappNumber } from './whatsapp-number.util';
 import {
   AffiliationRequestDetail,
   AffiliationRequestObservation,
@@ -250,6 +251,12 @@ export function buildReviewSummary(d: AffiliationRequestDetail): ReviewSummary {
       source: holder && fromDocument(firstName, holder.firstNames) ? 'Foto' : 'Mensaje',
     },
     { label: 'Fecha de nacimiento', value: formatDay(birthDate), required: true, source: 'Foto' },
+    {
+      label: 'Fecha de expedición',
+      value: formatDay(p?.documentExpDate ?? holder?.issueDate ?? null),
+      required: false,
+      source: 'Foto',
+    },
     { label: 'Sexo', value: gender ? SEX_LABELS[gender] ?? gender : null, required: true, source: 'Foto' },
     { label: 'Plan', value: d.planName, required: true, source: 'Mensaje' },
     { label: 'Tipo de afiliado', value: capitalize(p?.affiliateType ?? m?.affiliateType), required: false, source: 'Mensaje' },
@@ -260,6 +267,12 @@ export function buildReviewSummary(d: AffiliationRequestDetail): ReviewSummary {
     { label: 'Cargo', value: p?.occupation ?? m?.occupation, required: planName.includes('ARL'), source: 'Mensaje' },
     { label: 'Ciudad', value: city, required: true, unresolved: !p?.cityCode && !m?.cityCode, source: 'Mensaje' },
     { label: 'Referencia', value: p?.reference ?? m?.reference, required: false, source: 'Mensaje' },
+    {
+      label: 'WhatsApp certificados',
+      value: p?.whatsappNumber ?? extractWhatsappNumber(p?.reference ?? m?.reference),
+      required: false,
+      source: 'Sistema',
+    },
     { label: 'Teléfono', value: p?.phone ?? m?.phone, required: false, source: 'Mensaje' },
     { label: 'Correo', value: p?.email ?? m?.email, required: false, source: 'Mensaje' },
     { label: 'Dirección', value: p?.address ?? m?.address, required: false, source: 'Mensaje' },

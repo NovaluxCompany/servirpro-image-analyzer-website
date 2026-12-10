@@ -54,6 +54,8 @@ describe('AffiliateFormModalComponent con prefill', () => {
     phone: '3001234567',
     email: 'ana@correo.co',
     reference: 'Juan Pérez 3001234567',
+    whatsappNumber: '573001234567',
+    documentExpDate: '2013-08-21',
     departmentCode: '11',
     cityCode: '11001',
     planId: 1,
@@ -107,6 +109,10 @@ describe('AffiliateFormModalComponent con prefill', () => {
     expect(form.get('advisorId')?.value).toBe('8');
     expect(form.get('grouperId')?.value).toBe('1');
     expect(form.get('originId')?.value).toBe(9);
+    // Certificados: el celular de la referencia, con el indicativo en su desplegable.
+    expect(form.get('whatsappCountryCode')?.value).toBe('57');
+    expect(form.get('whatsappNumber')?.value).toBe('3001234567');
+    expect(form.get('documentExpDate')?.value).toBe('2013-08-21');
   });
 
   it('no exige subir el PDF cuando la solicitud ya trae el suyo (agrupadora Gestión)', () => {
@@ -142,6 +148,8 @@ describe('AffiliateFormModalComponent con prefill', () => {
     expect(dto.cityCode).toBe('11001');
     expect(Number(dto.planId)).toBe(1);
     expect(Number(dto.advisorId)).toBe(8);
+    expect(dto.whatsappNumber).toBe('573001234567');
+    expect(dto.documentExpDate).toBe('2013-08-21');
     expect(saved).toHaveBeenCalledTimes(1);
   });
 });
