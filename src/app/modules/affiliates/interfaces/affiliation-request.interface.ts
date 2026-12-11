@@ -212,34 +212,42 @@ export interface AffiliationRequestReentry {
 
 /** Datos del afiliado tal como están antes de reactivar (fechas YYYY-MM-DD). */
 export interface ReentryAffiliateSnapshot {
+  affiliationId?: number;
+  isActive?: boolean;
   documentType: string | null;
   documentNumber: string | null;
   fullName: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  reference?: string | null;
+  whatsappNumber: string | null;
   birthDate: string | null;
   gender: string | null;
   documentExpDate: string | null;
-  companyEntryDate: string | null;
   phone: string | null;
   email: string | null;
   address: string | null;
   cityName: string | null;
   departmentName: string | null;
-  whatsappNumber: string | null;
-  profession: string | null;
-  affiliateType: string | null;
-  category: string | null;
+  entryDate?: string | null;
   planName: string | null;
-  epsName: string | null;
-  pensionName: string | null;
-  compensationBoxName: string | null;
-  arl: number | null;
-  grouperName: string | null;
-  companyName: string | null;
-  branchName: string | null;
-  advisorName: string | null;
-  fidelizadorName: string | null;
+  discount?: number | null;
+  affiliateType: string | null;
   originLabel: string | null;
   originDate: string | null;
+  profession: string | null;
+  companyName: string | null;
+  grouperName: string | null;
+  branchName: string | null;
+  fidelizadorName: string | null;
+  advisorName: string | null;
+  epsName: string | null;
+  companyEntryDate: string | null;
+  arl: number | null;
+  pensionName: string | null;
+  compensationBoxName: string | null;
+  observation?: string | null;
+  category: string | null;
   affiliatedSince: string | null;
   deactivationReason: string | null;
   /** Documentos guardados en el afiliado. */
@@ -304,6 +312,8 @@ export interface AffiliationRequestDetail {
   messages: AffiliationRequestMessage[];
   events: AffiliationRequestEvent[];
   /** true cuando está en revisión o fallida: se puede crear, rechazar o reprocesar. */
+  /** Reingresos: el afiliado tal como está hoy (consulta en vivo). */
+  reentryAffiliate?: ReentryAffiliateSnapshot | null;
   canReview: boolean;
   createdAt: string;
   updatedAt: string;
