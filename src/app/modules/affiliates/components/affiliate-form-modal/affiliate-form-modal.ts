@@ -611,14 +611,7 @@ export class AffiliateFormModalComponent implements OnInit {
 
     this.form.get('fidelizadorId')?.valueChanges.subscribe((fidelizadorId) => {
       this.form.get('advisorId')?.setValue('', { emitEvent: false });
-      this.loadAdvisorsForFidelizador(fidelizadorId).subscribe((advisors) => {
-        // Solicitud de WhatsApp sin fidelización definida: el asesor ya se
-        // conoce (el que envió), así que se marca apenas se elige la fidelización.
-        const pending = this.pendingAdvisorId;
-        if (pending && advisors.some((advisor) => String(advisor.id) === pending)) {
-          this.form.get('advisorId')?.setValue(pending);
-        }
-      });
+      this.loadAdvisorsForFidelizador(fidelizadorId).subscribe();
     });
 
     this.form.get('affiliateType')?.valueChanges.subscribe((type) => {
@@ -741,9 +734,6 @@ export class AffiliateFormModalComponent implements OnInit {
    * el municipio cuando llegan los del departamento; el asesor cuando llegan
    * los del fidelizador.
    */
-  /** Asesor de la solicitud, para marcarlo cuando se elija la fidelización. */
-  private pendingAdvisorId: string | null = null;
-
   private applyPrefill(p: AffiliateFormPrefill): void {
     const text = (value: string | null | undefined) => value ?? '';
     const id = (value: number | null | undefined) => (value ? String(value) : '');
@@ -814,7 +804,6 @@ export class AffiliateFormModalComponent implements OnInit {
       });
     }
 
-    this.pendingAdvisorId = p.advisorId ? id(p.advisorId) : null;
     if (p.fidelizadorId) {
       this.form.get('fidelizadorId')?.setValue(id(p.fidelizadorId), { emitEvent: false });
       this.loadAdvisorsForFidelizador(p.fidelizadorId).subscribe(() => {

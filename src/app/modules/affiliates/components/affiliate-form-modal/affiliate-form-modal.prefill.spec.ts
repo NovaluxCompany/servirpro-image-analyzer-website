@@ -126,17 +126,6 @@ describe('AffiliateFormModalComponent con prefill', () => {
     expect(spain.get('whatsappNumber')?.value).toBeFalsy();
   });
 
-  it('sin fidelización en la solicitud: al elegirla se marca el asesor que envió', () => {
-    const form = open({ prefill: { ...prefill, fidelizadorId: null } }).componentInstance.form;
-    expect(form.get('fidelizadorId')?.value).toBeFalsy();
-    expect(form.get('advisorId')?.value).toBeFalsy();
-
-    form.get('fidelizadorId')?.setValue('7');
-
-    expect(service.getAdvisors).toHaveBeenCalledWith('7');
-    expect(form.get('advisorId')?.value).toBe('8');
-  });
-
   it('no exige subir el PDF cuando la solicitud ya trae el suyo (agrupadora Gestión)', () => {
     const component = open({ prefill }).componentInstance;
     expect(component.isGestionGrouper).toBe(true);
