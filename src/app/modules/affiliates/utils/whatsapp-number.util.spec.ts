@@ -56,3 +56,19 @@ describe('splitWhatsappNumber / composeWhatsappNumber', () => {
     expect(composeWhatsappNumber('57', '')).toBeNull();
   });
 });
+
+describe('extractWhatsappNumber: solo el número, sin nombres', () => {
+  it('celular colombiano entre nombres y guiones', () => {
+    expect(extractWhatsappNumber('HOLA - 3186742164')).toBe('573186742164');
+    expect(extractWhatsappNumber('573246828338-MAURICIO SUAREZ')).toBe('573246828338');
+  });
+
+  it('número de otro país: completo, con su indicativo', () => {
+    expect(extractWhatsappNumber('HOLA - 34234234234')).toBe('34234234234');
+    expect(extractWhatsappNumber('Pedro +58 412 123 4567')).toBe('584121234567');
+  });
+
+  it('una cédula o un año no son un WhatsApp', () => {
+    expect(extractWhatsappNumber('JUAN CC 1040757988')).toBeNull();
+  });
+});

@@ -134,6 +134,22 @@ describe('buildReviewSummary', () => {
     expect(row('Agrupadora')).toMatchObject({ value: 'Gestión', source: 'Mensaje' });
   });
 
+  it('muestra la fecha de expedición de la foto y el WhatsApp de certificados sacado de la referencia', () => {
+    const d = base();
+    d.documentsData!.holder!.issueDate = '2013-08-21';
+    const row = (label: string) => buildReviewSummary(d).rows.find((r) => r.label === label)!;
+    expect(row('Fecha de expedición')).toMatchObject({ value: '21/08/2013', source: 'Foto', state: 'ok' });
+    expect(row('WhatsApp certificados')).toMatchObject({ value: '573001234567', state: 'ok' });
+  });
+
+  it('referencia sin celular: el WhatsApp de certificados queda vacío pero no bloquea', () => {
+    const d = base();
+    d.proposedData!.reference = 'Juan Pérez';
+    const { rows, missing } = buildReviewSummary(d);
+    expect(rows.find((r) => r.label === 'WhatsApp certificados')!.value).toBe('—');
+    expect(missing).not.toContain('WhatsApp certificados');
+  });
+
   it('sin lectura (falló antes) todo lo obligatorio queda como faltante', () => {
     const { missing } = buildReviewSummary(
       base({ parsedData: null, documentsData: null, proposedData: null, planName: null, cityName: null }),
