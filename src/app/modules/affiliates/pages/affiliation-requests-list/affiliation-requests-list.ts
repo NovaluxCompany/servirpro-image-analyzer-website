@@ -222,47 +222,60 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
   /** Ingreso a la empresa, YYYY-MM-DD. Por defecto el primero del mes; editable solo si el reingreso es ordinario. */
   reentryCompanyEntryDate = '';
   /** Datos completos del afiliado que reingresa, en dos grupos, para revisarlo sin salir de la solicitud. */
+  /** Reingreso: el afiliado tal como está hoy (en vivo); las lecturas guardaban una copia. */
+  reentryAffiliate = computed(() => this.detail()?.reentryAffiliate ?? this.reentry()?.current ?? null);
+  /** Todos sus datos, con los mismos campos y en el mismo orden del formulario de crear afiliado. */
   reentryDetails = computed(() => {
-    const c = this.reentry()?.current;
+    const c = this.reentryAffiliate();
     if (!c) return null;
-    const day = (value: string | null) => (value ? this.formatDay(value) : null);
+    const day = (value: string | null | undefined) => (value ? this.formatDay(value) : null);
     const gender = c.gender === 'MASCULINO' ? 'Hombre' : c.gender === 'FEMENINO' ? 'Mujer' : c.gender;
-    const place = [c.cityName, c.departmentName !== c.cityName ? c.departmentName : null].filter(Boolean).join(', ');
+    const type =
+      c.affiliateType === 'DEPENDIENTE' ? 'Dependiente' : c.affiliateType === 'INDEPENDIENTE' ? 'Independiente' : c.affiliateType;
     const rows = (items: Array<[string, string | number | null | undefined]>) =>
       items.map(([label, value]) => ({ label, value: value === null || value === undefined || value === '' ? '—' : String(value) }));
     return [
       {
         title: 'Datos personales',
         rows: rows([
-          ['Documento', [c.documentType, c.documentNumber].filter(Boolean).join(' ')],
-          ['Nombre', c.fullName],
-          ['Fecha de nacimiento', day(c.birthDate)],
-          ['Sexo', gender],
-          ['Fecha de expedición', day(c.documentExpDate)],
-          ['Ingreso a la empresa', day(c.companyEntryDate)],
-          ['Teléfono', c.phone],
-          ['Correo', c.email],
-          ['Dirección', c.address],
-          ['Ciudad', place],
+          ['Tipo de documento', c.documentType],
+          ['Número de documento', c.documentNumber],
+          ['Nombres', c.firstName ?? c.fullName],
+          ['Apellidos', c.lastName],
+          ['Referencia', c.reference],
           ['WhatsApp certificados', c.whatsappNumber],
+          ['Fecha de nacimiento', day(c.birthDate)],
+          ['Género', gender],
+          ['Fecha expedición documento', day(c.documentExpDate)],
+          ['Teléfono / Celular', c.phone],
+          ['Correo electrónico', c.email],
+          ['Departamento', c.departmentName],
+          ['Ciudad', c.cityName],
+          ['Dirección de residencia', c.address],
+          ['Fecha de ingreso', day(c.entryDate)],
         ]),
       },
       {
-        title: 'Afiliación',
+        title: 'Datos de afiliación',
         rows: rows([
-          ['Tipo', c.affiliateType === 'DEPENDIENTE' ? 'Dependiente' : c.affiliateType === 'INDEPENDIENTE' ? 'Independiente' : c.affiliateType],
-          ['Categoría', c.category],
           ['Plan', c.planName],
+          ['Descuento', c.discount],
+          ['Tipo de afiliado', type],
+          ['Origen', c.originLabel],
+          ['Fecha origen', day(c.originDate)],
+          ['Profesión', c.profession],
+          ['Empresa', c.companyName],
+          ['Agrupadora', c.grouperName],
+          ['Sucursal', c.branchName],
+          ['Fidelizador', c.fidelizadorName],
+          ['Asesor', c.advisorName],
           ['EPS', c.epsName],
+          ['Fecha ingreso empresa', day(c.companyEntryDate)],
+          ['Nivel ARL', c.arl],
           ['Fondo de pensiones', c.pensionName],
           ['Caja de compensación', c.compensationBoxName],
-          ['Riesgo ARL', c.arl],
-          ['Cargo', c.profession],
-          ['Agrupadora', c.grouperName],
-          ['Empresa', [c.companyName, c.branchName].filter(Boolean).join(' · ')],
-          ['Fidelización', c.fidelizadorName],
-          ['Asesor', c.advisorName],
-          ['Origen', [c.originLabel, day(c.originDate)].filter(Boolean).join(' · ')],
+          ['Categoría', c.category],
+          ['Observación', c.observation],
           ['Afiliado desde', day(c.affiliatedSince)],
           ['Motivo de la inactivación', c.deactivationReason],
         ]),
