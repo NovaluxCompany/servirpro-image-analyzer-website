@@ -25,7 +25,14 @@ export function extractWhatsappNumber(text: string | null | undefined): string |
     }
     return null;
   };
-  return pick(text) ?? pick(text.replace(/(\d)[\s.()\-+]+(?=\d)/g, '$1'));
+  const joined = text.replace(/(\d)[\s.()\-+]+(?=\d)/g, '$1');
+  const mobile = pick(text) ?? pick(joined);
+  if (mobile) return mobile;
+  // Otro país ("HOLA - 34234234234"): el grupo de 11 a 15 dígitos (indicativo + número).
+  const international = (joined.match(/\d+/g) ?? [])
+    .filter((run) => run.length >= 11 && run.length <= 15)
+    .sort((a, b) => b.length - a.length);
+  return international[0] ?? null;
 }
 
 /**
