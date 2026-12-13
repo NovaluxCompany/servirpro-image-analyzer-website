@@ -1,9 +1,11 @@
 import { Component, effect, inject, input, output, signal, untracked, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AffiliateMembersService } from '../../services/affiliate-members.service';
+import { AffiliateMembersService, DeactivationCheck } from '../../services/affiliate-members.service';
 import { ToastService } from '../../../../core/service/toast.service';
 import { AffiliateMember } from '../../interfaces/affiliate-member.interface';
+import { ImpactNoticeComponent } from '../../../../shared/components/impact-notice/impact-notice';
+import { DISAFFILIATION_REQUEST_IMPACT, activeTransactionItems } from '../../utils/deactivation-impact.util';
 interface CycleCompany {
   id: number;
   name: string;
@@ -17,7 +19,7 @@ import { SearchableSelectComponent, SelectOption } from '../../../../shared/comp
 @Component({
   selector: 'app-affiliate-disaffiliation-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, SearchableSelectComponent],
+  imports: [CommonModule, FormsModule, SearchableSelectComponent, ImpactNoticeComponent],
   templateUrl: './affiliate-disaffiliation-modal.html',
 })
 export class AffiliateDisaffiliationModalComponent implements OnInit {
@@ -26,6 +28,14 @@ export class AffiliateDisaffiliationModalComponent implements OnInit {
 
   isVisible = input<boolean>(false);
   affiliate = input<AffiliateMember | null>(null);
+  // Resultado de /deactivation-check que consultó el listado antes de abrir.
+  deactivationCheck = input<DeactivationCheck | null>(null);
+
+  readonly impactItems = DISAFFILIATION_REQUEST_IMPACT;
+
+  get transactionItems(): string[] {
+    return activeTransactionItems(this.deactivationCheck(), 'desafiliar');
+  }
 
   confirmed = output<void>();
   cancelled = output<void>();

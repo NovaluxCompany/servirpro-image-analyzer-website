@@ -419,21 +419,7 @@
                   [readonly]="!selectedPlanLabel.includes('ARL')">
               </div>
 
-              <!-- Empresa -->
-              <div>
-                <label class="block mb-1.5 text-xs font-semibold text-gray-700">
-                  Empresa
-                </label>
-                <app-searchable-select formControlName="companyId" [options]="companyOptions"
-                  placeholder="Seleccionar empresa..."
-                  [class.opacity-60]="isIndependiente" [class.pointer-events-none]="isIndependiente">
-                </app-searchable-select>
-                @if (isIndependiente) {
-                <p class="mt-1 text-xs text-gray-500">No aplica para afiliados independientes.</p>
-                }
-              </div>
-
-              <!-- Agrupadora -->
+              <!-- Agrupadora: va antes que Empresa porque la filtra -->
               <div>
                 <label class="block mb-1.5 text-xs font-semibold text-gray-700">
                   Agrupadora @if (!isIndependiente) {
@@ -446,6 +432,22 @@
                 </app-searchable-select>
                 @if (isIndependiente) {
                 <p class="mt-1 text-xs text-gray-500">No aplica para afiliados independientes.</p>
+                }
+              </div>
+
+              <!-- Empresa: solo las de la agrupadora elegida -->
+              <div>
+                <label class="block mb-1.5 text-xs font-semibold text-gray-700">
+                  Empresa
+                </label>
+                <app-searchable-select formControlName="companyId" [options]="companyOptions"
+                  [placeholder]="companyPlaceholder"
+                  [class.opacity-60]="isIndependiente" [class.pointer-events-none]="isIndependiente">
+                </app-searchable-select>
+                @if (isIndependiente) {
+                <p class="mt-1 text-xs text-gray-500">No aplica para afiliados independientes.</p>
+                } @else if (form.get('grouperId')?.value) {
+                <p class="mt-1 text-xs text-gray-500">Se muestran solo las empresas de la agrupadora seleccionada.</p>
                 }
               </div>
 
@@ -666,6 +668,27 @@
                     ? 'Este campo es obligatorio para afiliados independientes'
                     : 'Este campo es obligatorio para afiliados de Gestión' }}
                 </p>
+                }
+              </div>
+
+              <!-- Novedad / Sub-novedad (catálogo en BD; la sub-novedad depende de la novedad,
+                   igual que Asesor depende de Fidelización) -->
+              <div>
+                <label class="block mb-1.5 text-xs font-semibold text-gray-700">Novedad</label>
+                <app-searchable-select formControlName="noveltyId" [options]="noveltyOptions"
+                  placeholder="Seleccionar novedad...">
+                </app-searchable-select>
+              </div>
+              <div>
+                <label class="block mb-1.5 text-xs font-semibold text-gray-700">
+                  Sub-novedad @if (form.get('noveltyId')?.value && subNovelties().length) {<span class="text-red-500">*</span>}
+                </label>
+                <app-searchable-select formControlName="subNoveltyId" [options]="subNoveltyOptions"
+                  placeholder="Seleccionar..." [isLoading]="subNoveltiesLoading()"
+                  [isInvalid]="isFieldInvalid('subNoveltyId')">
+                </app-searchable-select>
+                @if (isFieldInvalid('subNoveltyId')) {
+                <p class="mt-1 text-xs text-red-500">Seleccione la sub-novedad</p>
                 }
               </div>
 

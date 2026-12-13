@@ -3,11 +3,12 @@ import { CommonModule } from '@angular/common';
 import { DEACTIVATION_REASON_LABELS, Transaction } from '../../interfaces/transaction.interface';
 import { TransactionStatusBadgeComponent } from '../transaction-status-badge/transaction-status-badge';
 import { TableScrollComponent } from '../../../../shared/components/table-scroll/table-scroll';
+import { ImpactNoticeComponent } from '../../../../shared/components/impact-notice/impact-notice';
 
 @Component({
   selector: 'app-transaction-table',
   standalone: true,
-  imports: [CommonModule, TransactionStatusBadgeComponent, TableScrollComponent],
+  imports: [CommonModule, TransactionStatusBadgeComponent, TableScrollComponent, ImpactNoticeComponent],
   templateUrl: './transaction-table.html'
 })
 export class TransactionTableComponent {
@@ -104,6 +105,15 @@ export class TransactionTableComponent {
   get title(): string {
     return 'Desactivar Pago';
   }
+
+  // Lo que hace TransactionsService.setActive(false) en el backend, dicho para
+  // el usuario antes de confirmar.
+  readonly disableImpact: string[] = [
+    'El pago deja de contar: sus afiliados pasan a <strong>No pagado</strong> este mes (salen en Desactivar afiliados &gt; Sin pago si no tienen otro pago).',
+    'Deja de sumar al <strong>recaudo</strong> en Métricas y no aparece en la bandeja ni en los reportes Excel.',
+    'Si el pago era el de un afiliado <strong>NUEVO</strong> de este mes, el afiliado recupera la marca de nuevo para que el pago que lo reemplace también entre como nuevo.',
+    'El afiliado <strong>no se desactiva</strong>: sigue activo en Afiliación.',
+  ];
 
   get confirmMessage(): string {
     const transaction = this.pendingTransaction;

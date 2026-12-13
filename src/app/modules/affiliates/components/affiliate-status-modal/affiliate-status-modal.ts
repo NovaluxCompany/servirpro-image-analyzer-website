@@ -1,14 +1,16 @@
 import { Component, inject, input, output, signal, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { AffiliateMembersService } from '../../services/affiliate-members.service';
+import { AffiliateMembersService, DeactivationCheck } from '../../services/affiliate-members.service';
 import { ToastService } from '../../../../core/service/toast.service';
 import { AffiliateMember } from '../../interfaces/affiliate-member.interface';
+import { ImpactNoticeComponent } from '../../../../shared/components/impact-notice/impact-notice';
+import { ACTIVATE_IMPACT, DEACTIVATE_IMPACT, activeTransactionItems } from '../../utils/deactivation-impact.util';
 
 @Component({
   selector: 'app-affiliate-status-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, ImpactNoticeComponent],
   templateUrl: './affiliate-status-modal.html',
 })
 export class AffiliateStatusModalComponent implements OnInit {
@@ -17,6 +19,17 @@ export class AffiliateStatusModalComponent implements OnInit {
 
   isVisible = input<boolean>(false);
   affiliate = input<AffiliateMember | null>(null);
+  // Resultado de /deactivation-check que consultó el listado antes de abrir
+  // (solo al desactivar). Si viene bloqueado el modal ni se abre.
+  deactivationCheck = input<DeactivationCheck | null>(null);
+
+  get impactItems(): string[] {
+    return this.isActivating ? ACTIVATE_IMPACT : DEACTIVATE_IMPACT;
+  }
+
+  get transactionItems(): string[] {
+    return this.isActivating ? [] : activeTransactionItems(this.deactivationCheck(), 'desactivar');
+  }
 
   confirmed = output<void>();
   cancelled = output<void>();

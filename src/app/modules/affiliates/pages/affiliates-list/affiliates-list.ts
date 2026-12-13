@@ -2,7 +2,7 @@ import { Component, inject, signal, OnInit, computed, HostListener } from '@angu
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { AffiliateMembersService, AffiliateFilters } from '../../services/affiliate-members.service';
+import { AffiliateMembersService, AffiliateFilters, DeactivationCheck, UserFilterProfile } from '../../services/affiliate-members.service';
 import { AffiliateMember, AffiliateDocument } from '../../interfaces/affiliate-member.interface';
 import { AffiliateFormModalComponent } from '../../components/affiliate-form-modal/affiliate-form-modal';
 import { AffiliateStatusModalComponent } from '../../components/affiliate-status-modal/affiliate-status-modal';
@@ -21,11 +21,55 @@ import { SearchableSelectComponent, SelectOption } from '../../../../shared/comp
 import { PageSizeControlComponent, REGISTROS_POR_PAGINA_KEY, MIN_PAGE_SIZE } from '../../../../shared/components/page-size-control/page-size-control';
 import { TableScrollComponent } from '../../../../shared/components/table-scroll/table-scroll';
 import { Department } from '../../interfaces/catalog.interface';
-import { debounceTime, Subject } from 'rxjs';
+import { catchError, debounceTime, forkJoin, of, Subject } from 'rxjs';
 import { AffiliateSendWhatsappModalComponent } from '../../components/affiliate-send-whatsapp-modal/affiliate-send-whatsapp-modal';
 import { formatCertSentDate } from '../../utils/cert-sent-date.util';
 
 type CertFlag = 'certEps' | 'certArl' | 'certCcf' | 'certPension';
+
+/** Clave de la pantalla en user_filter_profiles. */
+const FILTER_PROFILE_SCREEN = 'afiliados';
+
+/**
+ * Filtros de la pantalla que el usuario puede mostrar/ocultar y guardar en
+ * "Mis filtros". El orden es el de la pantalla. La clave es lo que se guarda en
+ * el perfil: no se renombra sin migrar los perfiles guardados.
+ */
+const AFFILIATE_FILTER_DEFINITIONS = [
+  { key: 'name', label: 'Nombre' },
+  { key: 'cedula', label: 'Cédula' },
+  { key: 'reference', label: 'Referencia' },
+  { key: 'fidelizador', label: 'Fidelización' },
+  { key: 'advisor', label: 'Asesor' },
+  { key: 'isActive', label: 'Estado' },
+  { key: 'affiliateType', label: 'Tipo de afiliado' },
+  { key: 'company', label: 'Empresa' },
+  { key: 'eps', label: 'EPS' },
+  { key: 'grouper', label: 'Agrupadora' },
+  { key: 'grupo', label: 'Grupo' },
+  { key: 'paymentStatus', label: 'Pago del mes' },
+  { key: 'entryDateFrom', label: 'Ingreso desde' },
+  { key: 'entryDateTo', label: 'Ingreso hasta' },
+] as const;
+type AffiliateFilterKey = (typeof AFFILIATE_FILTER_DEFINITIONS)[number]['key'];
+
+/** Propiedad del componente que guarda el valor de cada filtro. */
+const FILTER_FIELD_BY_KEY: Record<AffiliateFilterKey, string> = {
+  name: 'filterName',
+  cedula: 'filterCedula',
+  reference: 'filterReference',
+  fidelizador: 'filterFidelizador',
+  advisor: 'filterAdvisor',
+  isActive: 'filterIsActive',
+  affiliateType: 'filterAffiliateType',
+  company: 'filterCompanyId',
+  eps: 'filterEpsId',
+  grouper: 'filterGrouperId',
+  grupo: 'filterGrupo',
+  paymentStatus: 'filterPaymentStatus',
+  entryDateFrom: 'filterEntryDateFrom',
+  entryDateTo: 'filterEntryDateTo',
+};
 
 @Component({
   selector: 'app-affiliates-list',
@@ -142,6 +186,7 @@ export class AffiliatesListComponent implements OnInit {
   @HostListener('document:click')
   onDocumentClick(): void {
     this.openDropdownId.set(null);
+    this.showProfilePanel.set(false);
   }
 
   ngOnInit(): void {
@@ -150,15 +195,258 @@ export class AffiliatesListComponent implements OnInit {
       this.currentPage.set(1);
       this.loadAffiliates();
     });
-    this._configGeneralService.getValue(REGISTROS_POR_PAGINA_KEY).subscribe({
-      next: (value) => {
-        const parsed = parseInt(value, 10);
-        if (!isNaN(parsed) && parsed >= MIN_PAGE_SIZE) this.pageSize.set(parsed);
-        this.loadAffiliates();
-      },
-      error: () => this.loadAffiliates(),
+    // El tamaño de página y los filtros guardados del usuario se esperan juntos
+    // para que la primera consulta ya salga con su filtro predeterminado.
+    forkJoin({
+      pageSize: this._configGeneralService.getValue(REGISTROS_POR_PAGINA_KEY).pipe(catchError(() => of(null))),
+      profiles: this._service.getFilterProfiles(FILTER_PROFILE_SCREEN).pipe(catchError(() => of([] as UserFilterProfile[]))),
+    }).subscribe(({ pageSize, profiles }) => {
+      const parsed = parseInt(pageSize ?? '', 10);
+      if (!isNaN(parsed) && parsed >= MIN_PAGE_SIZE) this.pageSize.set(parsed);
+      this.savedProfiles.set(profiles);
+      const initial = profiles.find((p) => p.isDefault);
+      if (initial) this.applyProfile(initial, false);
+      this.loadAffiliates();
     });
     this.loadFilterOptions();
+  }
+
+  // ── Filtros guardados del usuario ("Mis filtros") ─────────────────
+  // Cada usuario guarda varios filtros con nombre (qué filtros ve y con qué
+  // valores) y escoge cuál aplicar; uno puede ser el predeterminado, con el
+  // que arranca la pantalla. Son personales: el backend los guarda por el
+  // usuario del token (user_filter_profiles) y nadie más los ve.
+  readonly filterDefinitions = AFFILIATE_FILTER_DEFINITIONS;
+  visibleFilters = signal<Set<AffiliateFilterKey>>(new Set(AFFILIATE_FILTER_DEFINITIONS.map((f) => f.key)));
+  savedProfiles = signal<UserFilterProfile[]>([]);
+  /** Filtro guardado que está aplicado ahora (null = ninguno). */
+  activeProfileId = signal<number | null>(null);
+  activeProfile = computed(() => this.savedProfiles().find((p) => p.id === this.activeProfileId()) ?? null);
+  showProfilePanel = signal(false);
+  isSavingProfile = signal(false);
+  newProfileName = '';
+  newProfileIsDefault = false;
+
+  isFilterVisible(key: AffiliateFilterKey): boolean {
+    return this.visibleFilters().has(key);
+  }
+
+  toggleProfilePanel(event: Event): void {
+    event.stopPropagation();
+    this.showProfilePanel.update((open) => !open);
+  }
+
+  /** Mostrar u ocultar un filtro. Al ocultarlo se limpia su valor: un filtro que no se ve no debe filtrar. */
+  toggleFilterVisibility(key: AffiliateFilterKey): void {
+    const next = new Set(this.visibleFilters());
+    if (next.has(key)) {
+      next.delete(key);
+      if (this.readFilterValue(key)) {
+        this.writeFilterValue(key, '');
+        if (key === 'fidelizador') this.refreshAdvisorOptions();
+        this.onDropdownFilterChange();
+      }
+    } else {
+      next.add(key);
+    }
+    this.visibleFilters.set(next);
+  }
+
+  showAllFilters(): void {
+    this.visibleFilters.set(new Set(AFFILIATE_FILTER_DEFINITIONS.map((f) => f.key)));
+  }
+
+  /** Lo que se guarda de un filtro: los filtros visibles y sus valores actuales. */
+  private currentFilterSnapshot(): Record<string, unknown> {
+    const visible = AFFILIATE_FILTER_DEFINITIONS.map((f) => f.key).filter((key) => this.visibleFilters().has(key));
+    const values: Partial<Record<AffiliateFilterKey, string>> = {};
+    for (const key of visible) {
+      const value = this.readFilterValue(key);
+      if (value) values[key] = value;
+    }
+    return {
+      version: 1,
+      visible,
+      values,
+      // Filtros que existían al guardar: uno que se agregue después se muestra.
+      known: AFFILIATE_FILTER_DEFINITIONS.map((f) => f.key),
+    };
+  }
+
+  /** ¿Los filtros en pantalla ya no son los del filtro guardado aplicado? */
+  get isActiveProfileModified(): boolean {
+    const profile = this.activeProfile();
+    if (!profile) return false;
+    const current = this.currentFilterSnapshot() as { visible: string[]; values: Record<string, string> };
+    const saved = profile.filters as { visible?: string[]; values?: Record<string, string> };
+    const sameVisible = Array.isArray(saved.visible)
+      ? current.visible.length === saved.visible.filter((k) => FILTER_FIELD_BY_KEY[k as AffiliateFilterKey]).length &&
+        current.visible.every((k) => saved.visible!.includes(k))
+      : current.visible.length === AFFILIATE_FILTER_DEFINITIONS.length;
+    const savedValues = saved.values ?? {};
+    const sameValues = AFFILIATE_FILTER_DEFINITIONS.every(
+      (f) => (current.values[f.key] ?? '') === (typeof savedValues[f.key] === 'string' ? savedValues[f.key] : ''),
+    );
+    return !(sameVisible && sameValues);
+  }
+
+  /** Selector de la cabecera: aplica un filtro guardado, o '' para quitarlo. */
+  onSelectProfile(value: string | number | null): void {
+    const id = value === '' || value === null ? null : Number(value);
+    if (id === null) {
+      this.activeProfileId.set(null);
+      this.showAllFilters();
+      // Solo se recarga la tabla si de verdad había algo filtrando.
+      if (this.hasActiveFilters) this.clearFilters();
+      return;
+    }
+    const profile = this.savedProfiles().find((p) => p.id === id);
+    if (profile) this.applyProfile(profile, true);
+  }
+
+  /** Guarda los filtros actuales como un filtro nuevo con nombre. */
+  saveAsNewProfile(): void {
+    const name = this.newProfileName.trim();
+    if (!name) {
+      this._toast.showError('Escribe un nombre para el filtro (por ejemplo "Filtro1").');
+      return;
+    }
+    this.isSavingProfile.set(true);
+    this._service
+      .createFilterProfile(FILTER_PROFILE_SCREEN, {
+        name,
+        filters: this.currentFilterSnapshot(),
+        isDefault: this.newProfileIsDefault,
+      })
+      .subscribe({
+        next: (profile) => {
+          this.upsertProfile(profile);
+          this.activeProfileId.set(profile.id);
+          this.newProfileName = '';
+          this.newProfileIsDefault = false;
+          this.isSavingProfile.set(false);
+          this._toast.showSuccess(
+            profile.isDefault
+              ? `Se guardó "${profile.name}" y se aplicará cada vez que entres a Afiliados.`
+              : `Se guardó el filtro "${profile.name}".`,
+          );
+        },
+        error: (err) => {
+          this.isSavingProfile.set(false);
+          this._toast.showError(err?.message ?? 'No se pudo guardar el filtro.');
+        },
+      });
+  }
+
+  /** Sobrescribe un filtro guardado con los filtros que hay en pantalla. */
+  overwriteProfile(profile: UserFilterProfile): void {
+    this.isSavingProfile.set(true);
+    this._service.updateFilterProfile(FILTER_PROFILE_SCREEN, profile.id, { filters: this.currentFilterSnapshot() }).subscribe({
+      next: (updated) => {
+        this.upsertProfile(updated);
+        this.activeProfileId.set(updated.id);
+        this.isSavingProfile.set(false);
+        this._toast.showSuccess(`Se actualizó el filtro "${updated.name}" con los filtros actuales.`);
+      },
+      error: (err) => {
+        this.isSavingProfile.set(false);
+        this._toast.showError(err?.message ?? 'No se pudo actualizar el filtro.');
+      },
+    });
+  }
+
+  /** Marca (o desmarca) el filtro con el que arranca la pantalla. Solo puede haber uno. */
+  toggleDefaultProfile(profile: UserFilterProfile): void {
+    this._service.updateFilterProfile(FILTER_PROFILE_SCREEN, profile.id, { isDefault: !profile.isDefault }).subscribe({
+      next: (updated) => {
+        this.upsertProfile(updated);
+        this._toast.showSuccess(
+          updated.isDefault
+            ? `"${updated.name}" se aplicará cada vez que entres a Afiliados.`
+            : `Afiliados ya no arrancará con "${updated.name}".`,
+        );
+      },
+      error: (err) => this._toast.showError(err?.message ?? 'No se pudo cambiar el filtro predeterminado.'),
+    });
+  }
+
+  deleteSavedProfile(profile: UserFilterProfile): void {
+    this._service.deleteFilterProfile(FILTER_PROFILE_SCREEN, profile.id).subscribe({
+      next: () => {
+        this.savedProfiles.update((list) => list.filter((p) => p.id !== profile.id));
+        // Los filtros en pantalla se dejan como están; solo deja de figurar como aplicado.
+        if (this.activeProfileId() === profile.id) this.activeProfileId.set(null);
+        this._toast.showSuccess(`Se borró el filtro "${profile.name}".`);
+      },
+      error: (err) => this._toast.showError(err?.message ?? 'No se pudo borrar el filtro.'),
+    });
+  }
+
+  /** Mete o reemplaza un filtro en la lista; si quedó predeterminado, los demás dejan de serlo. */
+  private upsertProfile(profile: UserFilterProfile): void {
+    this.savedProfiles.update((list) => {
+      const others = list
+        .filter((p) => p.id !== profile.id)
+        .map((p) => (profile.isDefault && p.isDefault ? { ...p, isDefault: false } : p));
+      return [...others, profile].sort(
+        (a, b) => Number(b.isDefault) - Number(a.isDefault) || a.name.localeCompare(b.name, 'es'),
+      );
+    });
+  }
+
+  private applyProfile(profile: UserFilterProfile, reload: boolean): void {
+    const queryBefore = this.filterQueryKey();
+    this.activeProfileId.set(profile.id);
+    const raw = profile.filters as { visible?: unknown; values?: unknown };
+    const knownKeys = new Set<string>(AFFILIATE_FILTER_DEFINITIONS.map((f) => f.key));
+    // Un filtro que se agregue después a la pantalla no estaba en el perfil:
+    // se muestra (no se esconde algo que el usuario nunca decidió esconder).
+    const savedVisible = Array.isArray(raw?.visible) ? (raw.visible as string[]).filter((k) => knownKeys.has(k)) : null;
+    const knownAtSave = Array.isArray((raw as any)?.known) ? new Set((raw as any).known as string[]) : null;
+    const visible = new Set<AffiliateFilterKey>(
+      AFFILIATE_FILTER_DEFINITIONS.map((f) => f.key).filter(
+        (key) => !savedVisible || savedVisible.includes(key) || (knownAtSave !== null && !knownAtSave.has(key)),
+      ),
+    );
+    this.visibleFilters.set(visible);
+
+    const values = (raw?.values && typeof raw.values === 'object' ? raw.values : {}) as Record<string, unknown>;
+    for (const def of AFFILIATE_FILTER_DEFINITIONS) {
+      const value = values[def.key];
+      this.writeFilterValue(def.key, visible.has(def.key) && typeof value === 'string' ? value : '');
+    }
+    this.refreshAdvisorOptions();
+    // Cambiar de filtro guardado solo cambia los filtros en pantalla: la tabla
+    // se vuelve a consultar únicamente si cambió algún valor que filtra.
+    if (reload && this.filterQueryKey() !== queryBefore) {
+      this.currentPage.set(1);
+      this.loadAffiliates();
+    }
+  }
+
+  /** Valores que filtran la consulta (sin página ni tamaño), para comparar. */
+  private filterQueryKey(): string {
+    const { page, limit, ...filters } = this.buildFilters();
+    return JSON.stringify(filters);
+  }
+
+  private readFilterValue(key: AffiliateFilterKey): string {
+    return String((this as any)[FILTER_FIELD_BY_KEY[key]] ?? '');
+  }
+
+  private writeFilterValue(key: AffiliateFilterKey, value: string): void {
+    (this as any)[FILTER_FIELD_BY_KEY[key]] = value;
+  }
+
+  /** Opciones de "Asesor" según la fidelización elegida (o todos si no hay). */
+  private refreshAdvisorOptions(): void {
+    const fidelizadorId = this.filterFidelizador ? this.fidelizadorIdByName.get(this.filterFidelizador) : undefined;
+    // Con fidelización guardada pero catálogo aún sin cargar, lo resuelve
+    // loadFilterOptions al llegar los fidelizadores.
+    if (this.filterFidelizador && fidelizadorId === undefined) return;
+    this._service.getAdvisors(fidelizadorId).subscribe((list) => {
+      this.advisorOptions.set(list.map((a) => ({ value: a.name, label: a.name })));
+    });
   }
 
   onPageSizeChange(newSize: number): void {
@@ -209,13 +497,13 @@ export class AffiliatesListComponent implements OnInit {
     this._service.getFidelizadores().subscribe((list) => {
       this.fidelizadorOptions.set(list.map((f) => ({ value: f.name, label: f.name })));
       this.fidelizadorIdByName = new Map(list.map((f) => [f.name, Number(f.id)]));
+      // "Mis filtros" pudo traer una fidelización antes de tener el catálogo.
+      if (this.filterFidelizador) this.refreshAdvisorOptions();
     });
     // Sin fidelización elegida, "Asesor" arranca con todos los activos (igual
     // que hoy); al elegir una fidelización se filtra a sus asesores (ver
     // onFidelizadorFilterChange), igual que en el modal de crear/editar.
-    this._service.getAdvisors().subscribe((list) => {
-      this.advisorOptions.set(list.map((a) => ({ value: a.name, label: a.name })));
-    });
+    this.refreshAdvisorOptions();
     this._service.getReferences().subscribe((list) => {
       this.referenceOptions.set(list.map((r) => ({ value: r, label: r })));
     });
@@ -392,8 +680,59 @@ export class AffiliatesListComponent implements OnInit {
       : 'Tu rol no tiene permiso para habilitar afiliados.';
 
     if (!this._permission.check('toggle', undefined, message)) return;
-    this.selectedAffiliate.set(affiliate);
-    this.showStatusModal.set(true);
+
+    const show = (check: DeactivationCheck | null) => {
+      this.deactivationCheck.set(check);
+      this.selectedAffiliate.set(affiliate);
+      this.showStatusModal.set(true);
+    };
+
+    // Activar no tiene restricción por pagos.
+    if (!affiliate.isActive) {
+      show(null);
+      return;
+    }
+    this.runDeactivationCheck(affiliate, 'deactivate', show);
+  }
+
+  // Resultado de /deactivation-check del afiliado del modal abierto: los
+  // modales lo usan para mostrar la advertencia de pagos del mes.
+  deactivationCheck = signal<DeactivationCheck | null>(null);
+  checkingDeactivationId = signal<string | null>(null);
+
+  /** Fila cuyo botón de acciones muestra el spinner mientras se valida. */
+  isCheckingDeactivation(affiliate: AffiliateMember): boolean {
+    return this.checkingDeactivationId() === String(affiliate.id);
+  }
+
+  /**
+   * Antes de desactivar o desafiliar se pregunta al backend si el afiliado
+   * tiene transacciones activas este mes. Si el usuario no puede seguir
+   * (Asesor sin el permiso 'deactivate_with_transaction') se muestra el error y
+   * el modal no se abre. Si la consulta falla se abre igual: el backend vuelve
+   * a validar al confirmar.
+   */
+  private runDeactivationCheck(
+    affiliate: AffiliateMember,
+    action: 'deactivate' | 'disaffiliate',
+    onAllowed: (check: DeactivationCheck | null) => void,
+  ): void {
+    if (this.checkingDeactivationId()) return;
+    this.checkingDeactivationId.set(String(affiliate.id));
+    this._service.getDeactivationCheck(affiliate.id!, action).subscribe({
+      next: (check) => {
+        this.checkingDeactivationId.set(null);
+        if (check.blocked) {
+          this._toast.showError(check.message ?? 'Este afiliado tiene una transacción activa: contacta a un administrador.', 12000);
+          return;
+        }
+        onAllowed(check);
+      },
+      error: () => {
+        this.checkingDeactivationId.set(null);
+        onAllowed(null);
+      },
+    });
   }
 
   onFormSaved(): void {
@@ -421,23 +760,36 @@ export class AffiliatesListComponent implements OnInit {
   openDisaffiliationModal(affiliate: AffiliateMember): void {
     if (!this._permission.check('disaffiliate', undefined, 'Tu rol no tiene permiso para desafiliar afiliados.')) return;
 
-    const show = () => {
+    const show = (check: DeactivationCheck | null) => {
+      this.deactivationCheck.set(check);
       this.selectedAffiliate.set(affiliate);
       this.showDisaffiliationModal.set(true);
     };
 
     // Se valida antes de abrir el modal para no hacer llenar el formulario en
-    // vano. Si la consulta falla se abre igual: el backend vuelve a validar al
-    // registrar la solicitud.
-    this._service.getDisaffiliationEligibility(Number(affiliate.id)).subscribe({
-      next: ({ canDisaffiliate, message }) => {
-        if (canDisaffiliate) {
-          show();
-        } else {
-          this._toast.showWarning(message ?? 'Este afiliado no se puede desafiliar por ahora.', 10000);
-        }
-      },
-      error: () => show(),
+    // vano: la transacción activa del mes (Asesor bloqueado) y el bloqueo por
+    // WhatsApp. Las dos consultas salen AL MISMO TIEMPO (antes iban una detrás
+    // de la otra y el clic tardaba el doble); los resultados se evalúan en el
+    // mismo orden de siempre. Si una consulta falla se toma como "sin bloqueo":
+    // el backend vuelve a validar al registrar la solicitud.
+    if (this.checkingDeactivationId()) return;
+    this.checkingDeactivationId.set(String(affiliate.id));
+    forkJoin({
+      check: this._service.getDeactivationCheck(affiliate.id!, 'disaffiliate').pipe(catchError(() => of(null))),
+      eligibility: this._service
+        .getDisaffiliationEligibility(Number(affiliate.id))
+        .pipe(catchError(() => of({ canDisaffiliate: true, message: null as string | null }))),
+    }).subscribe(({ check, eligibility }) => {
+      this.checkingDeactivationId.set(null);
+      if (check?.blocked) {
+        this._toast.showError(check.message ?? 'Este afiliado tiene una transacción activa: contacta a un administrador.', 12000);
+        return;
+      }
+      if (!eligibility.canDisaffiliate) {
+        this._toast.showWarning(eligibility.message ?? 'Este afiliado no se puede desafiliar por ahora.', 10000);
+        return;
+      }
+      show(check);
     });
   }
 

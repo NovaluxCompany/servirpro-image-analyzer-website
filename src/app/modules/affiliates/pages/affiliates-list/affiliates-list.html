@@ -55,19 +55,126 @@
             d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2a1 1 0 01-.293.707L13 13.414V19a1 1 0 01-.553.894l-4 2A1 1 0 017 21v-7.586L3.293 6.707A1 1 0 013 6V4z" />
         </svg>
         <span class="text-sm font-semibold text-gray-700">Filtros de busqueda</span>
-        @if (hasActiveFilters) {
-        <button type="button" (click)="clearFilters()"
-          class="ml-auto text-xs text-blue-600 hover:text-blue-800 font-medium flex items-center gap-1">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-          Limpiar filtros
-        </button>
+        @if (activeProfile(); as p) {
+        <span class="text-[11px] px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100"
+          [title]="isActiveProfileModified ? 'Cambiaste filtros después de aplicarlo: usa Mis filtros > Actualizar para guardarlos' : 'Filtro guardado aplicado'">
+          {{ p.name }}{{ isActiveProfileModified ? ' (modificado)' : '' }}
+        </span>
         }
+        <div class="ml-auto flex items-center gap-3">
+          @if (hasActiveFilters) {
+          <button type="button" (click)="clearFilters()"
+            class="text-xs text-blue-600 hover:text-blue-800 font-medium flex items-center gap-1">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+            Limpiar filtros
+          </button>
+          }
+
+          <!-- Mis filtros: filtros guardados del usuario (solo el usuario los ve y los cambia) -->
+          @if (savedProfiles().length) {
+          <select [ngModel]="activeProfileId()" (ngModelChange)="onSelectProfile($event)"
+            title="Aplicar uno de tus filtros guardados"
+            class="max-w-[13rem] px-2 py-1.5 text-xs text-gray-700 border border-indigo-200 rounded-lg bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+            <option [ngValue]="null">Sin filtro guardado</option>
+            @for (p of savedProfiles(); track p.id) {
+            <option [ngValue]="p.id">{{ p.name }}{{ p.isDefault ? ' (al entrar)' : '' }}</option>
+            }
+          </select>
+          }
+          <div class="relative">
+            <button type="button" (click)="toggleProfilePanel($event)"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+              </svg>
+              Mis filtros
+            </button>
+
+            @if (showProfilePanel()) {
+            <div (click)="$event.stopPropagation()"
+              class="absolute right-0 z-30 mt-2 w-96 max-h-[75vh] overflow-y-auto bg-white border border-gray-200 rounded-xl shadow-xl p-4 text-left">
+              <p class="text-sm font-semibold text-gray-800">Mis filtros</p>
+              <p class="mt-0.5 text-xs text-gray-500">
+                Son solo tuyos. Guarda varias combinaciones con un nombre y escoge cuál aplicar.
+                La marcada con ★ se aplica al entrar a Afiliados.
+              </p>
+
+              <!-- Filtros guardados -->
+              <p class="mt-3 mb-1.5 text-xs font-medium text-gray-600">Filtros guardados</p>
+              @if (savedProfiles().length) {
+              <ul class="space-y-1.5">
+                @for (p of savedProfiles(); track p.id) {
+                <li class="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border"
+                  [class]="p.id === activeProfileId() ? 'border-indigo-300 bg-indigo-50' : 'border-gray-200'">
+                  <button type="button" (click)="toggleDefaultProfile(p)"
+                    [title]="p.isDefault ? 'Se aplica al entrar. Clic para quitar' : 'Aplicar este filtro al entrar a Afiliados'"
+                    class="text-base leading-none" [class]="p.isDefault ? 'text-amber-500' : 'text-gray-300 hover:text-amber-400'">
+                    ★
+                  </button>
+                  <button type="button" (click)="onSelectProfile(p.id)" title="Aplicar este filtro"
+                    class="flex-1 min-w-0 text-left">
+                    <span class="block truncate text-xs font-medium text-gray-800">{{ p.name }}</span>
+                    <span class="block text-[10px] text-gray-400">Guardado el {{ p.updatedAt | date: 'dd/MM/yyyy HH:mm' }}</span>
+                  </button>
+                  <button type="button" (click)="overwriteProfile(p)" [disabled]="isSavingProfile()"
+                    title="Reemplazar este filtro por los filtros que tienes en pantalla"
+                    class="px-1.5 py-1 text-[11px] text-indigo-600 rounded hover:bg-indigo-100 disabled:opacity-50">
+                    Actualizar
+                  </button>
+                  <button type="button" (click)="deleteSavedProfile(p)" title="Borrar este filtro"
+                    class="px-1.5 py-1 text-[11px] text-red-600 rounded hover:bg-red-50">
+                    Borrar
+                  </button>
+                </li>
+                }
+              </ul>
+              } @else {
+              <p class="text-[11px] text-gray-400">Aún no tienes filtros guardados: la pantalla arranca con todos los filtros vacíos.</p>
+              }
+
+              <!-- Filtros visibles (forman parte de lo que se guarda) -->
+              <p class="mt-4 mb-1.5 text-xs font-medium text-gray-600">Filtros visibles</p>
+              <div class="grid grid-cols-2 gap-x-3 gap-y-1.5 max-h-44 overflow-y-auto pr-1">
+                @for (def of filterDefinitions; track def.key) {
+                <label class="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
+                  <input type="checkbox" [checked]="isFilterVisible(def.key)" (change)="toggleFilterVisibility(def.key)"
+                    class="w-3.5 h-3.5 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                  {{ def.label }}
+                </label>
+                }
+              </div>
+              <button type="button" (click)="showAllFilters()" class="mt-1.5 text-[11px] text-indigo-600 hover:underline">
+                Mostrar todos
+              </button>
+
+              <!-- Guardar como nuevo -->
+              <div class="mt-3 pt-3 border-t border-gray-100 space-y-2">
+                <p class="text-xs font-medium text-gray-600">Guardar los filtros actuales como uno nuevo</p>
+                <input type="text" [(ngModel)]="newProfileName" maxlength="60" placeholder="Nombre, ej. Filtro1"
+                  (keydown.enter)="saveAsNewProfile()"
+                  class="w-full px-3 py-1.5 text-xs border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                <label class="flex items-center gap-2 text-xs text-gray-600 cursor-pointer">
+                  <input type="checkbox" [(ngModel)]="newProfileIsDefault"
+                    class="w-3.5 h-3.5 text-indigo-600 border-gray-300 rounded focus:ring-indigo-500">
+                  Aplicarlo al entrar a Afiliados
+                </label>
+                <button type="button" (click)="saveAsNewProfile()" [disabled]="isSavingProfile()"
+                  class="w-full px-3 py-2 text-xs font-medium text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 disabled:opacity-50">
+                  {{ isSavingProfile() ? 'Guardando...' : 'Guardar filtro' }}
+                </button>
+              </div>
+            </div>
+            }
+          </div>
+        </div>
       </div>
       <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
 
         <!-- Nombre -->
+        @if (isFilterVisible('name')) {
         <div>
           <label class="block mb-1 text-xs font-medium text-gray-600">Nombre</label>
           <div class="relative">
@@ -81,8 +188,10 @@
               class="w-full pl-8 pr-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 h-[38px]">
           </div>
         </div>
+        }
 
         <!-- Cedula -->
+        @if (isFilterVisible('cedula')) {
         <div>
           <label class="block mb-1 text-xs font-medium text-gray-600">Cedula</label>
           <div class="relative">
@@ -96,31 +205,39 @@
               class="w-full pl-8 pr-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 h-[38px]">
           </div>
         </div>
+        }
 
         <!-- Referencia -->
+        @if (isFilterVisible('reference')) {
         <div>
           <label class="block mb-1 text-xs font-medium text-gray-600">Referencia</label>
           <app-searchable-select [options]="referenceOptions()" [ngModel]="filterReference"
             (ngModelChange)="filterReference = $event; onDropdownFilterChange()" placeholder="Todas las referencias...">
           </app-searchable-select>
         </div>
+        }
 
         <!-- Fidelización -->
+        @if (isFilterVisible('fidelizador')) {
         <div>
           <label class="block mb-1 text-xs font-medium text-gray-600">Fidelización</label>
           <app-searchable-select [options]="fidelizadorOptions()" [ngModel]="filterFidelizador"
             (ngModelChange)="filterFidelizador = $event; onFidelizadorFilterChange()" placeholder="Todas las fidelizaciones...">
           </app-searchable-select>
         </div>
+        }
 
         <!-- Asesor: depende de la fidelización elegida arriba -->
+        @if (isFilterVisible('advisor')) {
         <div>
           <label class="block mb-1 text-xs font-medium text-gray-600">Asesor</label>
           <app-searchable-select [options]="advisorOptions()" [ngModel]="filterAdvisor"
             (ngModelChange)="filterAdvisor = $event; onDropdownFilterChange()" placeholder="Todos los asesores...">
           </app-searchable-select>
         </div>
+        }
 
+        @if (isFilterVisible('isActive')) {
         <div>
           <label class="block mb-1 text-xs font-medium text-gray-600">Estado</label>
           <select [(ngModel)]="filterIsActive" (ngModelChange)="onDropdownFilterChange()"
@@ -130,7 +247,9 @@
             <option value="false">Inactivo</option>
           </select>
         </div>
+        }
 
+        @if (isFilterVisible('affiliateType')) {
         <div>
           <label class="block mb-1 text-xs font-medium text-gray-600">Tipo de afiliado</label>
           <select [(ngModel)]="filterAffiliateType" (ngModelChange)="onDropdownFilterChange()"
@@ -140,32 +259,40 @@
             <option value="INDEPENDIENTE">Independiente</option>
           </select>
         </div>
+        }
 
         <!-- Empresa: ocupa dos columnas — los nombres de empresa son largos y
              en una sola columna el select los cortaba casi siempre. -->
+        @if (isFilterVisible('company')) {
         <div class="sm:col-span-2">
           <label class="block mb-1 text-xs font-medium text-gray-600">Empresa</label>
           <app-searchable-select [options]="companyOptions()" [ngModel]="filterCompanyId"
             (ngModelChange)="filterCompanyId = $event; onDropdownFilterChange()" placeholder="Todas las empresas...">
           </app-searchable-select>
         </div>
+        }
 
         <!-- EPS -->
+        @if (isFilterVisible('eps')) {
         <div>
           <label class="block mb-1 text-xs font-medium text-gray-600">EPS</label>
           <app-searchable-select [options]="epsOptions()" [ngModel]="filterEpsId"
             (ngModelChange)="filterEpsId = $event; onDropdownFilterChange()" placeholder="Todas las EPS...">
           </app-searchable-select>
         </div>
+        }
 
         <!-- Agrupadora -->
+        @if (isFilterVisible('grouper')) {
         <div>
           <label class="block mb-1 text-xs font-medium text-gray-600">Agrupadora</label>
           <app-searchable-select [options]="grouperOptions()" [ngModel]="filterGrouperId"
             (ngModelChange)="filterGrouperId = $event; onDropdownFilterChange()" placeholder="Todas las agrupadoras...">
           </app-searchable-select>
         </div>
+        }
 
+        @if (isFilterVisible('grupo')) {
         <div>
           <label class="block mb-1 text-xs font-medium text-gray-600">Grupo</label>
           <select [(ngModel)]="filterGrupo" (ngModelChange)="onDropdownFilterChange()"
@@ -175,7 +302,9 @@
             <option value="ordinario">Ordinario</option>
           </select>
         </div>
+        }
 
+        @if (isFilterVisible('paymentStatus')) {
         <div>
           <label class="block mb-1 text-xs font-medium text-gray-600">Pago del mes</label>
           <select [(ngModel)]="filterPaymentStatus" (ngModelChange)="onDropdownFilterChange()"
@@ -185,20 +314,25 @@
             <option value="unpaid">No pagado</option>
           </select>
         </div>
+        }
 
         <!-- Fecha de ingreso: Desde -->
+        @if (isFilterVisible('entryDateFrom')) {
         <div>
           <label class="block mb-1 text-xs font-medium text-gray-600">Ingreso desde</label>
           <input type="date" [(ngModel)]="filterEntryDateFrom" (ngModelChange)="onDropdownFilterChange()"
             class="w-full px-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white h-[38px]">
         </div>
+        }
 
         <!-- Fecha de ingreso: Hasta -->
+        @if (isFilterVisible('entryDateTo')) {
         <div>
           <label class="block mb-1 text-xs font-medium text-gray-600">Ingreso hasta</label>
           <input type="date" [(ngModel)]="filterEntryDateTo" (ngModelChange)="onDropdownFilterChange()"
             class="w-full px-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-white h-[38px]">
         </div>
+        }
 
       </div>
     </div>
@@ -334,10 +468,18 @@
                   <button type="button" #actionBtn
                     (click)="toggleDropdown(affiliate.id ?? affiliate.documentNumber, actionBtn); $event.stopPropagation()"
                     class="inline-flex items-center justify-center w-8 h-8 text-gray-500 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 hover:text-gray-700 transition-colors"
-                    title="Acciones">
+                    [title]="isCheckingDeactivation(affiliate) ? 'Validando afiliado...' : 'Acciones'">
+                    @if (isCheckingDeactivation(affiliate)) {
+                    <!-- Validando transacción del mes / bloqueo antes de desactivar o desafiliar -->
+                    <svg class="w-4 h-4 animate-spin text-blue-600" fill="none" viewBox="0 0 24 24">
+                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                    </svg>
+                    } @else {
                     <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                       <circle cx="12" cy="5" r="1.5" /><circle cx="12" cy="12" r="1.5" /><circle cx="12" cy="19" r="1.5" />
                     </svg>
+                    }
                   </button>
 
                   @if (openDropdownId() === (affiliate.id ?? affiliate.documentNumber)) {
@@ -707,10 +849,10 @@
 <app-affiliate-form-modal [isVisible]="showFormModal()" [mode]="formMode()" [affiliate]="selectedAffiliate()"
   [existingAffiliates]="allAffiliatesForModal" (saved)="onFormSaved()" (closed)="onFormClosed()" />
 
-<app-affiliate-status-modal [isVisible]="showStatusModal()" [affiliate]="selectedAffiliate()"
+<app-affiliate-status-modal [isVisible]="showStatusModal()" [affiliate]="selectedAffiliate()" [deactivationCheck]="deactivationCheck()"
   (confirmed)="onStatusConfirmed()" (cancelled)="onStatusCancelled()" />
 
-<app-affiliate-disaffiliation-modal [isVisible]="showDisaffiliationModal()" [affiliate]="selectedAffiliate()"
+<app-affiliate-disaffiliation-modal [isVisible]="showDisaffiliationModal()" [affiliate]="selectedAffiliate()" [deactivationCheck]="deactivationCheck()"
   (confirmed)="onDisaffiliationConfirmed()" (cancelled)="onDisaffiliationCancelled()" />
 
 <app-affiliate-send-email-modal [isVisible]="showSendEmailModal()" [affiliate]="selectedAffiliate()"

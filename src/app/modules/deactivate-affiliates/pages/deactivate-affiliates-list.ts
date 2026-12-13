@@ -19,17 +19,28 @@ import {
 import { DeactivateAffiliatesService } from '../services/deactivate-affiliates.service';
 import { AffiliateMembersService } from '../../affiliates/services/affiliate-members.service';
 import { PendingDisaffiliationRow } from '../interfaces/disaffiliation.interface';
+import { ImpactNoticeComponent } from '../../../shared/components/impact-notice/impact-notice';
+import {
+  BULK_DEACTIVATE_IMPACT,
+  CONFIRM_DISAFFILIATION_IMPACT,
+  REJECT_DISAFFILIATION_IMPACT,
+} from '../../affiliates/utils/deactivation-impact.util';
 
 type InactivationTab = 'unpaid' | 'underpaid' | 'disaffiliation';
 
 @Component({
   selector: 'app-deactivate-affiliates-list',
   standalone: true,
-  imports: [CommonModule, FormsModule, SearchableSelectComponent, PageSizeControlComponent, TableScrollComponent],
+  imports: [CommonModule, FormsModule, SearchableSelectComponent, PageSizeControlComponent, TableScrollComponent, ImpactNoticeComponent],
   templateUrl: './deactivate-affiliates-list.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DeactivateAffiliatesList implements OnInit {
+  // Advertencias "¿Qué pasa si…?" de los modales de confirmación.
+  readonly bulkDeactivateImpact = BULK_DEACTIVATE_IMPACT;
+  readonly confirmDisaffiliationImpact = CONFIRM_DISAFFILIATION_IMPACT;
+  readonly rejectDisaffiliationImpact = REJECT_DISAFFILIATION_IMPACT;
+
   private readonly _deactivateAffiliatesService = inject(DeactivateAffiliatesService);
   private readonly _affiliateMembersService = inject(AffiliateMembersService);
   private readonly _toastService = inject(ToastService);
@@ -95,12 +106,21 @@ export class DeactivateAffiliatesList implements OnInit {
   protected readonly rejectingDisaffiliation = signal<PendingDisaffiliationRow | null>(null);
   protected readonly isRejectingDisaffiliation = signal(false);
 
-  // El botón del tab solo se muestra si hay al menos una solicitud
-  // pendiente. Si el rol tiene otros tabs (Sin pago / Pagos incompletos),
-  // esto simplemente lo oculta y el usuario sigue en los flujos a los que
-  // sí tiene acceso.
-  protected readonly showDisaffiliationTab = computed(
-    () => this.canViewDisaffiliation() && this.pendingDisaffiliations().length > 0,
+  // ── "Descargar Excel Historial" (desafiliaciones confirmadas de un mes) ──
+  protected readonly showDisaffiliationHistoryModal = signal(false);
+  protected readonly isDownloadingDisaffiliationHistory = signal(false);
+  protected historyMonth = '';
+  // Tope del selector: no hay historial de meses futuros.
+  protected readonly currentMonthKey = this.colombiaMonthKey();
+
+  // El tab se muestra siempre que el rol tenga acceso, aunque no queden
+  // solicitudes pendientes: ahí vive "Descargar Excel Historial", que se usa
+  // justo cuando ya se confirmaron todas las del mes. Antes se ocultaba sin
+  // pendientes y el historial quedaba inalcanzable.
+  protected readonly showDisaffiliationTab = computed(() => this.canViewDisaffiliation());
+
+  protected readonly canExportDisaffiliations = computed(() =>
+    this._permission.can('export', '/desactivar-afiliados/desafiliar'),
   );
 
   // Si se llega a estar parado en "Desafiliar" sin ningún registro pendiente
@@ -636,6 +656,54 @@ export class DeactivateAffiliatesList implements OnInit {
           this._toast.showError(error?.message ?? 'Error al descargar el Excel. Intenta de nuevo.');
         },
       });
+  }
+
+  protected openDisaffiliationHistoryModal(): void {
+    if (!this._permission.check('export', '/desactivar-afiliados/desafiliar', 'Tu rol no tiene permiso para descargar reportes en Excel.')) return;
+    this.historyMonth = this.currentMonthKey;
+    this.showDisaffiliationHistoryModal.set(true);
+  }
+
+  protected cancelDisaffiliationHistory(): void {
+    if (this.isDownloadingDisaffiliationHistory()) return;
+    this.showDisaffiliationHistoryModal.set(false);
+  }
+
+  protected downloadDisaffiliationHistory(): void {
+    const month = this.historyMonth;
+    if (!/^\d{4}-\d{2}$/.test(month)) {
+      this._toastService.showError('Selecciona el mes del historial que quieres descargar.');
+      return;
+    }
+    if (this.isDownloadingDisaffiliationHistory()) return;
+
+    this.isDownloadingDisaffiliationHistory.set(true);
+    this._deactivateAffiliatesService.exportDisaffiliationHistoryToExcel(month).subscribe({
+      next: (blob) => {
+        const url = window.URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `historial_desafiliaciones_${month}.xlsx`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.URL.revokeObjectURL(url);
+        this.isDownloadingDisaffiliationHistory.set(false);
+        this.showDisaffiliationHistoryModal.set(false);
+        this._toast.showSuccess('Historial descargado exitosamente');
+      },
+      error: (error: Error) => {
+        this.isDownloadingDisaffiliationHistory.set(false);
+        this._toast.showError(error?.message ?? 'Error al descargar el historial. Intenta de nuevo.');
+      },
+    });
+  }
+
+  /** AAAA-MM del mes en curso en hora Colombia. */
+  private colombiaMonthKey(): string {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota', year: 'numeric', month: '2-digit' })
+      .format(new Date())
+      .slice(0, 7);
   }
 
   protected onPageSizeChange(newSize: number): void {
