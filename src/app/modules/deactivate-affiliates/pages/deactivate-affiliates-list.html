@@ -51,6 +51,17 @@
 
       <!-- Botones de Acción -->
       <div class="flex items-center gap-3">
+        <!-- Historial del mes: también con la tabla vacía (se confirmaron todas). -->
+        @if (activeTab() === 'disaffiliation' && canExportDisaffiliations()) {
+          <button type="button" (click)="openDisaffiliationHistoryModal()" [disabled]="isDownloadingDisaffiliationHistory()"
+            class="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-green-700 bg-white border border-green-600 rounded-lg hover:bg-green-50 focus:ring-4 focus:outline-none focus:ring-green-200 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            Descargar Excel Historial
+          </button>
+        }
         @if (activeTab() === 'disaffiliation' && !disaffiliationTableEmpty()) {
           <button type="button" (click)="downloadDisaffiliationExcel()" [disabled]="isDownloadingDisaffiliationExcel()"
             class="inline-flex items-center gap-2 px-3 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 focus:ring-4 focus:outline-none focus:ring-green-300 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200">
@@ -754,7 +765,7 @@
       </h3>
     </div>
 
-    <div class="px-6 py-5">
+    <div class="px-6 py-5 max-h-[70vh] overflow-y-auto">
       <div class="flex items-center justify-center mb-4">
         <div class="w-16 h-16 rounded-full flex items-center justify-center bg-red-100">
           <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -767,6 +778,9 @@
       <p class="mt-3 text-center text-xs text-gray-400">
         {{ isDeactivatingAll() ? 'Todos los afiliados sin pago del mes actual quedarán inactivos.' : 'Los afiliados seleccionados quedarán inactivos.' }}
       </p>
+      <div class="mt-4">
+        <app-impact-notice title="¿Qué pasa al desactivar estos afiliados?" [items]="bulkDeactivateImpact" />
+      </div>
       <div class="mt-4">
         <label class="block mb-1 text-xs font-medium text-gray-600">
           Motivo de la deshabilitación <span class="text-red-500">*</span>
@@ -814,6 +828,51 @@
 </div>
 }
 
+@if (showDisaffiliationHistoryModal()) {
+<div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+  <div class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
+    <div class="flex items-center gap-3 px-6 py-4 bg-gradient-to-r from-green-600 to-green-700">
+      <div class="w-9 h-9 bg-white/20 rounded-lg flex items-center justify-center">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        </svg>
+      </div>
+      <h3 class="text-base font-bold text-white">Descargar historial de desafiliaciones</h3>
+    </div>
+
+    <div class="px-6 py-5">
+      <label for="history-month" class="block mb-2 text-sm font-medium text-gray-700">Mes</label>
+      <input id="history-month" type="month" [(ngModel)]="historyMonth" [max]="currentMonthKey"
+        class="w-full px-3 py-2 text-sm text-gray-900 bg-white border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500" />
+      <p class="mt-3 text-xs text-gray-500 leading-relaxed">
+        Incluye los afiliados que quedaron desafiliados (solicitud confirmada) en ese mes, en hora Colombia.
+        No incluye las solicitudes pendientes ni las marcadas como "No desafiliar".
+      </p>
+    </div>
+
+    <div class="flex items-center justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-200">
+      <button type="button" (click)="cancelDisaffiliationHistory()" [disabled]="isDownloadingDisaffiliationHistory()"
+        class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-50">
+        Cancelar
+      </button>
+      <button type="button" (click)="downloadDisaffiliationHistory()" [disabled]="isDownloadingDisaffiliationHistory() || !historyMonth"
+        class="inline-flex items-center gap-2 px-5 py-2 text-sm font-medium text-white bg-green-600 hover:bg-green-700 focus:ring-4 focus:ring-green-300 rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed">
+        @if (isDownloadingDisaffiliationHistory()) {
+          <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
+          </svg>
+          Descargando...
+        } @else {
+          Descargar
+        }
+      </button>
+    </div>
+  </div>
+</div>
+}
+
 @if (showDisaffiliationConfirmModal()) {
 <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
   <div class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden">
@@ -829,7 +888,7 @@
       </h3>
     </div>
 
-    <div class="px-6 py-5">
+    <div class="px-6 py-5 max-h-[70vh] overflow-y-auto">
       <div class="flex items-center justify-center mb-4">
         <div class="w-16 h-16 rounded-full flex items-center justify-center bg-red-100">
           <svg class="w-8 h-8 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -839,9 +898,9 @@
         </div>
       </div>
       <p class="text-center text-sm text-gray-700 leading-relaxed" [innerHTML]="disaffiliationModalMessage()"></p>
-      <p class="mt-3 text-center text-xs text-gray-400">
-        Los afiliados desafiliados quedarán inactivos y desaparecerán de esta lista.
-      </p>
+      <div class="mt-4">
+        <app-impact-notice title="¿Qué pasa al confirmar la desafiliación?" [items]="confirmDisaffiliationImpact" />
+      </div>
     </div>
 
     <div class="flex items-center justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-200">
@@ -878,7 +937,7 @@
       <h3 class="text-base font-bold text-white">No desafiliar</h3>
     </div>
 
-    <div class="px-6 py-5">
+    <div class="px-6 py-5 max-h-[70vh] overflow-y-auto">
       <div class="flex items-center justify-center mb-4">
         <div class="w-16 h-16 rounded-full flex items-center justify-center bg-gray-100">
           <svg class="w-8 h-8 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -890,9 +949,9 @@
         ¿Desea descartar la solicitud de desafiliación del afiliado con número de identificación
         <strong>{{ rejectingDisaffiliation()?.documentNumber }}</strong>?
       </p>
-      <p class="mt-3 text-center text-xs text-gray-400">
-        La solicitud saldrá de esta lista y quedará registrada como no desafiliada.
-      </p>
+      <div class="mt-4">
+        <app-impact-notice title="¿Qué pasa al no desafiliar?" [items]="rejectDisaffiliationImpact" />
+      </div>
     </div>
 
     <div class="flex items-center justify-end gap-3 px-6 py-4 bg-gray-50 border-t border-gray-200">
@@ -931,7 +990,7 @@
       <h3 class="text-base font-bold text-white">Aceptar pago</h3>
     </div>
 
-    <div class="px-6 py-5">
+    <div class="px-6 py-5 max-h-[70vh] overflow-y-auto">
       <div class="flex items-center justify-center mb-4">
         <div class="w-16 h-16 rounded-full flex items-center justify-center bg-emerald-100">
           <svg class="w-8 h-8 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">

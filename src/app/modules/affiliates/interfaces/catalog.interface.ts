@@ -9,7 +9,10 @@ export interface Plan extends CatalogItem {
   affiliateType?: 'DEPENDIENTE' | 'INDEPENDIENTE';
 }
 
-export interface Company extends CatalogItem {}
+export interface Company extends CatalogItem {
+  // Agrupadora a la que pertenece la empresa (companies.grouper_id).
+  grouperId?: number | string;
+}
 export interface Grouper extends CatalogItem {}
 export interface Advisor extends CatalogItem {}
 export interface Fidelizador extends CatalogItem {}
@@ -29,6 +32,13 @@ export interface CityOption {
   departmentName: string;
   cityCode: string;
   cityName: string;
+}
+
+// Novedad / Sub-novedad del afiliado (affiliation-novelties).
+export interface NoveltyOption {
+  id: number;
+  code: string;
+  label: string;
 }
 
 export interface AffiliateCatalogs {

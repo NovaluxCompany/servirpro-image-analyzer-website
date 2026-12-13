@@ -5,7 +5,7 @@ import { AffiliateMembersService } from '../../services/affiliate-members.servic
 import { ToastService } from '../../../../core/service/toast.service';
 import { PermissionService } from '../../../../core/service/permission.service';
 import { AffiliateMember, CreateAffiliateMemberDto } from '../../interfaces/affiliate-member.interface';
-import { Plan, Company, Grouper, Advisor, Fidelizador, EpsItem, Pension, CompensationBox, Branch, Department, CityOption } from '../../interfaces/catalog.interface';
+import { Plan, Company, Grouper, Advisor, Fidelizador, EpsItem, Pension, CompensationBox, Branch, Department, CityOption, NoveltyOption } from '../../interfaces/catalog.interface';
 import { SearchableSelectComponent, SelectOption } from '../../../../shared/components/searchable-select/searchable-select';
 import {
   composeWhatsappNumber,
@@ -186,11 +186,39 @@ export class AffiliateFormModalComponent implements OnInit {
       .filter((p) => p.affiliateType === currentType || String(p.id) === String(selectedPlanId))
       .map((p) => ({ value: String(p.id), label: p.name }));
   }
+  // "Empresa" depende de "Agrupadora": con una agrupadora elegida solo se
+  // listan sus empresas, para no tener que buscar entre todo el catálogo.
+  // Sin agrupadora se listan todas (y al escoger una empresa se completa la
+  // agrupadora sola, ver ngOnInit). La empresa ya seleccionada se conserva
+  // aunque sea de otra agrupadora (dato legado en modo edición), igual que en
+  // planOptions, para no vaciar el select por debajo del usuario.
   get companyOptions(): SelectOption[] {
-    return this.companies().map((c) => ({ value: String(c.id), label: c.name }));
+    const grouperId = this.form.get('grouperId')?.value;
+    const selectedCompanyId = this.form.get('companyId')?.value;
+    return this.companies()
+      .filter(
+        (c) =>
+          !grouperId ||
+          String(c.grouperId) === String(grouperId) ||
+          String(c.id) === String(selectedCompanyId),
+      )
+      .map((c) => ({ value: String(c.id), label: c.name }));
+  }
+
+  get companyPlaceholder(): string {
+    const grouperId = this.form.get('grouperId')?.value;
+    if (!grouperId) return 'Seleccionar empresa...';
+    return this.companyOptions.length ? 'Seleccionar empresa de la agrupadora...' : 'La agrupadora no tiene empresas';
   }
   get grouperOptions(): SelectOption[] {
     return this.groupers().map((g) => ({ value: String(g.id), label: g.name }));
+  }
+  get noveltyOptions(): SelectOption[] {
+    return this.novelties().map((n) => ({ value: String(n.id), label: n.label }));
+  }
+  // Igual que Asesor/Municipio: sin novedad escogida la lista queda vacía.
+  get subNoveltyOptions(): SelectOption[] {
+    return this.subNovelties().map((s) => ({ value: String(s.id), label: s.label }));
   }
   get advisorOptions(): SelectOption[] {
     return this.advisors().map((a) => ({ value: String(a.id), label: a.name }));
@@ -280,6 +308,12 @@ export class AffiliateFormModalComponent implements OnInit {
     originDate: [''],
     entryDate: [{ value: '', disabled: true }],
     observation: ['', Validators.maxLength(2000)],
+    // Novedad / Sub-novedad: solo de apoyo en pantalla, NO se envían al
+    // backend. Lo elegido se escribe en Observación ("Novedad, Sub-novedad"),
+    // ver applyNoveltyToObservation(). Si se elige novedad, la sub-novedad
+    // pasa a ser obligatoria (ver syncSubNoveltyValidator()).
+    noveltyId: [''],
+    subNoveltyId: [''],
     documentFile: [<File | string | null>null],
     // Seguridad social (sin ADRES, sin price/deposit/charge)
     arl: [<number | null>null],
@@ -299,6 +333,7 @@ export class AffiliateFormModalComponent implements OnInit {
           this.advisors.set([]);
           this.formReady.set(true);
           this.citiesLoading.set(false);
+          this.lastNoveltyText = '';
           this.form.reset();
           this.form.patchValue({
             documentType: 'CC',
@@ -414,6 +449,50 @@ export class AffiliateFormModalComponent implements OnInit {
     } else {
       originDateControl?.disable({ emitEvent: false });
     }
+  }
+
+  // Novedad / Sub-novedad: catálogo en BD. Las sub-novedades se consultan
+  // al backend cada vez que cambia la novedad escogida.
+  novelties = signal<NoveltyOption[]>([]);
+  subNovelties = signal<NoveltyOption[]>([]);
+  subNoveltiesLoading = signal(false);
+
+  // Último texto de novedad que se escribió en Observación: al cambiar la
+  // selección se reemplaza ese prefijo y se conserva lo que el usuario escribió.
+  private lastNoveltyText = '';
+
+  // Escribe "Novedad, Sub-novedad" al inicio de Observación. Si el usuario ya
+  // tenía texto propio, queda después: "Novedad, Sub-novedad. texto".
+  private applyNoveltyToObservation(): void {
+    const noveltyId = this.form.get('noveltyId')?.value;
+    const subNoveltyId = this.form.get('subNoveltyId')?.value;
+    const noveltyLabel = this.novelties().find((n) => String(n.id) === String(noveltyId))?.label ?? '';
+    const subNoveltyLabel = this.subNovelties().find((s) => String(s.id) === String(subNoveltyId))?.label ?? '';
+    const text = [noveltyLabel, subNoveltyLabel].filter(Boolean).join(', ');
+
+    const control = this.form.get('observation');
+    const current: string = control?.value ?? '';
+    let rest = current;
+    if (this.lastNoveltyText && current.startsWith(this.lastNoveltyText)) {
+      rest = current.slice(this.lastNoveltyText.length).replace(/^\.?\s*/, '');
+    }
+    const next = text && rest ? `${text}. ${rest}` : (text || rest);
+    this.lastNoveltyText = text;
+    if (next !== current) {
+      control?.setValue(next.slice(0, 2000));
+      control?.markAsDirty();
+    }
+  }
+
+  // La sub-novedad es obligatoria solo si la novedad escogida tiene opciones.
+  private syncSubNoveltyValidator(): void {
+    const control = this.form.get('subNoveltyId');
+    if (this.form.get('noveltyId')?.value && this.subNovelties().length > 0) {
+      control?.setValidators(Validators.required);
+    } else {
+      control?.clearValidators();
+    }
+    control?.updateValueAndValidity({ emitEvent: false });
   }
 
   get isMetaOrWebOrigin(): boolean {
@@ -568,6 +647,25 @@ export class AffiliateFormModalComponent implements OnInit {
   }
 
   ngOnInit() {
+    // Al cambiar la novedad se limpia la sub-novedad y se consultan las
+    // sub-novedades de la nueva (switchMap descarta respuestas viejas).
+    this.form.get('noveltyId')?.valueChanges.pipe(
+      switchMap((noveltyId) => {
+        this.form.get('subNoveltyId')?.setValue('', { emitEvent: false });
+        this.subNovelties.set([]);
+        this.syncSubNoveltyValidator();
+        this.applyNoveltyToObservation();
+        if (!noveltyId) return of([]);
+        this.subNoveltiesLoading.set(true);
+        return this._service.getSubNovelties(noveltyId);
+      }),
+    ).subscribe((subs) => {
+      this.subNovelties.set(subs);
+      this.subNoveltiesLoading.set(false);
+      this.syncSubNoveltyValidator();
+    });
+    this.form.get('subNoveltyId')?.valueChanges.subscribe(() => this.applyNoveltyToObservation());
+
     this.form.get('planId')?.valueChanges.subscribe(value => {
       this.updatePlanLogic(value);
     });
@@ -587,7 +685,28 @@ export class AffiliateFormModalComponent implements OnInit {
       const selectedGrouper = this.groupers().find(g => String(g.id) === String(value));
       this.selectedGrouperLabel = selectedGrouper ? selectedGrouper.name.toUpperCase() : '';
 
+      // Si la empresa elegida no es de la nueva agrupadora, se limpia para que
+      // no quede guardada una combinación empresa/agrupadora que no existe.
+      // (patchForm usa emitEvent: false, así que esto no corre al abrir en
+      // modo edición y no borra datos legados.)
+      const companyControl = this.form.get('companyId');
+      const company = this.companies().find((c) => String(c.id) === String(companyControl?.value));
+      if (company && company.grouperId != null && String(company.grouperId) !== String(value)) {
+        companyControl?.setValue('', { emitEvent: false });
+      }
+
       this.validateDocumentFile();
+    });
+
+    // Al escoger una empresa sin agrupadora elegida, la agrupadora se completa
+    // con la de la empresa.
+    this.form.get('companyId')?.valueChanges.subscribe((value) => {
+      const grouperControl = this.form.get('grouperId');
+      if (!value || grouperControl?.value || grouperControl?.disabled) return;
+      const company = this.companies().find((c) => String(c.id) === String(value));
+      if (company?.grouperId != null) {
+        grouperControl?.setValue(String(company.grouperId));
+      }
     });
 
     this.form.get('departmentCode')?.valueChanges.subscribe((code) => {
@@ -705,8 +824,10 @@ export class AffiliateFormModalComponent implements OnInit {
       branches: this._service.getBranchesDropdown(),
       origins: this._service.getOrigins(),
       whatsappCountryCodes: this._service.getWhatsappCountryCodes(),
+      novelties: this._service.getNovelties(),
     }).pipe(
-      switchMap(({ plans, companies, groupers, fidelizadores, epsList, references, pensions, compensationBoxes, departments, branches, origins, whatsappCountryCodes }) => {
+      switchMap(({ plans, companies, groupers, fidelizadores, epsList, references, pensions, compensationBoxes, departments, branches, origins, whatsappCountryCodes, novelties }) => {
+        this.novelties.set(novelties);
         this.plans.set(plans);
         this.companies.set(companies);
         this.groupers.set(groupers);
@@ -844,6 +965,7 @@ export class AffiliateFormModalComponent implements OnInit {
     ).subscribe({
       next: ({ cities }) => {
         this.cities.set(cities);
+        this.subNovelties.set([]);
         this.citiesLoading.set(false);
 
         this.patchForm(a);
@@ -931,7 +1053,12 @@ export class AffiliateFormModalComponent implements OnInit {
       compensationBoxId: a.compensationBoxId ? String(a.compensationBoxId) : '',
       branchId: a.branchId ? String(a.branchId) : '',
       observation: a.observation ?? '',
+      // La novedad no se guarda: ya quedó escrita en la Observación.
+      noveltyId: '',
+      subNoveltyId: '',
     }, { emitEvent: false });
+    this.lastNoveltyText = '';
+    this.syncSubNoveltyValidator();
 
     // In edit mode: entryDate solo se habilita para roles con permiso 'edit_entry_date';
     // companyEntryDate siempre es editable.

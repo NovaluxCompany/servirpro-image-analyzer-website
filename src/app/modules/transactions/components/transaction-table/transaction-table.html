@@ -211,9 +211,9 @@
         </div>
 
         <p class="text-center text-sm text-gray-700 leading-relaxed">{{ confirmMessage }}</p>
-        <p class="mt-3 text-center text-xs text-gray-400">
-          El pago quedará inactivo y no aparecerá en la bandeja ni en los reportes Excel.
-        </p>
+        <div class="mt-4">
+          <app-impact-notice title="¿Qué pasa al desactivar este pago?" [items]="disableImpact" />
+        </div>
       </div>
 
       <!-- Footer -->

@@ -1,6 +1,6 @@
 import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable, catchError, map, of, switchMap, throwError } from 'rxjs';
+import { Observable, catchError, from, map, of, switchMap, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { TokenService } from '../../../core/service/token.service';
 import {
@@ -257,6 +257,17 @@ export class DeactivateAffiliatesService {
       .pipe(catchError((error) => this.handleError(error, 'Error al exportar Excel')));
   }
 
+  /** Historial: desafiliaciones confirmadas en el mes indicado (AAAA-MM, hora Colombia). */
+  exportDisaffiliationHistoryToExcel(month: string): Observable<Blob> {
+    return this._http
+      .get(`${this.disaffiliationsBaseUrl}/export/history/excel`, {
+        headers: this.getHeaders(),
+        params: new HttpParams().set('month', month),
+        responseType: 'blob',
+      })
+      .pipe(catchError((error) => this.handleBlobError(error, 'Error al descargar el historial de desafiliaciones')));
+  }
+
   getAffiliateTransactions(documentId: string): Observable<AffiliateTransactionRow[]> {
     const rawDocument = (documentId ?? '').trim();
     const normalizedDocument = rawDocument.replace(/\D/g, '');
@@ -475,6 +486,25 @@ export class DeactivateAffiliatesService {
     }
 
     return [];
+  }
+
+  // Con responseType 'blob' el cuerpo del error también llega como Blob: se
+  // lee como JSON para mostrar el mensaje del backend y no solo el genérico.
+  private handleBlobError(error: any, fallbackMessage: string): Observable<never> {
+    if (!(error?.error instanceof Blob)) {
+      return this.handleError(error, fallbackMessage);
+    }
+    return from(error.error.text() as Promise<string>).pipe(
+      switchMap((text) => {
+        let body: unknown = null;
+        try {
+          body = JSON.parse(text);
+        } catch {
+          // No era JSON: queda el mensaje genérico.
+        }
+        return this.handleError({ status: error.status, error: body }, fallbackMessage);
+      }),
+    );
   }
 
   private handleError(error: any, fallbackMessage: string): Observable<never> {

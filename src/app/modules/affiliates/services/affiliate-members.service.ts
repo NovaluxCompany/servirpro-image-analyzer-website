@@ -4,7 +4,7 @@ import { Observable, catchError, from, of, switchMap, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { TokenService } from '../../../core/service/token.service';
 import { AffiliateMember,CreateAffiliateMemberDto,UpdateAffiliateMemberDto,} from '../interfaces/affiliate-member.interface';
-import { Plan, Company, Grouper, Advisor, Fidelizador, EpsItem, Pension, CompensationBox, Branch, Department, CityOption, } from '../interfaces/catalog.interface';
+import { Plan, Company, Grouper, Advisor, Fidelizador, EpsItem, Pension, CompensationBox, Branch, Department, CityOption, NoveltyOption } from '../interfaces/catalog.interface';
 import { PaginatedAffiliatesResponse } from '../interfaces/paginated-affiliates.interface';
 import { DisaffiliationHistoryRow, DisaffiliationReason } from '../../deactivate-affiliates/interfaces/disaffiliation.interface';
 
@@ -28,6 +28,27 @@ export interface AffiliateFilters {
   entryDateFrom?: string;
   entryDateTo?: string;
   paymentStatus?: 'paid' | 'unpaid';
+}
+
+/** Respuesta de GET /affiliates/:id/deactivation-check. */
+export interface DeactivationCheck {
+  hasActiveTransaction: boolean;
+  activeTransactions: { id: number; createdAt: string; amountPaid: number; isApproved: boolean | null; amountsMatch: boolean | null }[];
+  /** El usuario tiene el permiso 'deactivate_with_transaction' (Administrador). */
+  canOverride: boolean;
+  /** Tiene transacción activa y el usuario no puede seguir (Asesor). */
+  blocked: boolean;
+  message: string | null;
+}
+
+/** Filtro guardado por el usuario en una pantalla (puede tener varios con nombre). */
+export interface UserFilterProfile {
+  id: number;
+  name: string;
+  /** Se aplica al entrar a la pantalla. */
+  isDefault: boolean;
+  filters: Record<string, unknown>;
+  updatedAt: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -368,6 +389,22 @@ export class AffiliateMembersService {
       .pipe(catchError(() => of([])));
   }
 
+  // ── Novedad / Sub-novedad del afiliado (catálogo en BD) ─────────────────
+  getNovelties(): Observable<NoveltyOption[]> {
+    return this._http
+      .get<NoveltyOption[]>(`${environment.urlBD}/affiliation-novelties`, { headers: this.getHeaders() })
+      .pipe(catchError(() => of([])));
+  }
+
+  /** Sub-novedades de la novedad escogida (el segundo desplegable cambia con ella). */
+  getSubNovelties(noveltyId: string | number): Observable<NoveltyOption[]> {
+    return this._http
+      .get<NoveltyOption[]>(`${environment.urlBD}/affiliation-novelties/${noveltyId}/sub-novelties`, {
+        headers: this.getHeaders(),
+      })
+      .pipe(catchError(() => of([])));
+  }
+
   // ── Desafiliación (paso 1: registrar la solicitud, "enviado a validar") ──
   getDisaffiliationReasons(): Observable<DisaffiliationReason[]> {
     return this._http
@@ -375,6 +412,69 @@ export class AffiliateMembersService {
         headers: this.getHeaders(),
       })
       .pipe(catchError(() => of([])));
+  }
+
+  /**
+   * ¿El afiliado tiene transacciones activas este mes y puede este usuario
+   * desactivarlo/desafiliarlo igual? (Asesor: bloqueado; Administrador: aviso).
+   */
+  getDeactivationCheck(
+    affiliationId: number | string,
+    action: 'deactivate' | 'disaffiliate',
+  ): Observable<DeactivationCheck> {
+    return this._http
+      .get<DeactivationCheck>(`${this.baseUrl}/${affiliationId}/deactivation-check`, {
+        headers: this.getHeaders(),
+        params: new HttpParams().set('action', action),
+      })
+      .pipe(catchError(this.handleError));
+  }
+
+  // ── Filtros guardados del usuario (solo los suyos) ─────────────────
+  getFilterProfiles(screen: string): Observable<UserFilterProfile[]> {
+    return this._http
+      .get<{ profiles: UserFilterProfile[] }>(`${environment.urlBD}/user-filter-profiles/${screen}`, {
+        headers: this.getHeaders(),
+      })
+      .pipe(
+        switchMap((res) => of(res?.profiles ?? [])),
+        catchError(this.handleFilterProfileError),
+      );
+  }
+
+  createFilterProfile(
+    screen: string,
+    body: { name: string; filters: Record<string, unknown>; isDefault?: boolean },
+  ): Observable<UserFilterProfile> {
+    return this._http
+      .post<{ profile: UserFilterProfile }>(`${environment.urlBD}/user-filter-profiles/${screen}`, body, {
+        headers: this.getHeaders(),
+      })
+      .pipe(
+        switchMap((res) => of(res.profile)),
+        catchError(this.handleFilterProfileError),
+      );
+  }
+
+  updateFilterProfile(
+    screen: string,
+    id: number,
+    body: { name?: string; filters?: Record<string, unknown>; isDefault?: boolean },
+  ): Observable<UserFilterProfile> {
+    return this._http
+      .patch<{ profile: UserFilterProfile }>(`${environment.urlBD}/user-filter-profiles/${screen}/${id}`, body, {
+        headers: this.getHeaders(),
+      })
+      .pipe(
+        switchMap((res) => of(res.profile)),
+        catchError(this.handleFilterProfileError),
+      );
+  }
+
+  deleteFilterProfile(screen: string, id: number): Observable<void> {
+    return this._http
+      .delete<void>(`${environment.urlBD}/user-filter-profiles/${screen}/${id}`, { headers: this.getHeaders() })
+      .pipe(catchError(this.handleFilterProfileError));
   }
 
   getDisaffiliationEligibility(affiliationId: number): Observable<{ canDisaffiliate: boolean; message: string | null }> {
@@ -424,6 +524,18 @@ export class AffiliateMembersService {
   }
 
   // ── Manejo de errores ─────────────────────────────────────────────
+  /**
+   * Para los filtros guardados el 409 es "ya tienes un filtro con ese nombre" y
+   * el 404 "ese filtro ya no existe": se muestra el mensaje del backend en vez
+   * del genérico de afiliaciones.
+   */
+  private handleFilterProfileError = (error: any): Observable<never> => {
+    if ((error?.status === 409 || error?.status === 404) && typeof error?.error?.message === 'string') {
+      return throwError(() => new Error(error.error.message));
+    }
+    return this.handleError(error);
+  };
+
   private handleError(error: any): Observable<never> {
     const backendMessage = Array.isArray(error?.error?.message)
       ? error.error.message.join(', ')
