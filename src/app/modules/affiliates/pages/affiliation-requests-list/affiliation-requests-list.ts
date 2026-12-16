@@ -2,7 +2,7 @@ import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { Observable, Subject, debounceTime, map } from 'rxjs';
+import { Observable, Subject, debounceTime, map, of } from 'rxjs';
 import { AffiliationRequestsService } from '../../services/affiliation-requests.service';
 import { AffiliateMembersService } from '../../services/affiliate-members.service';
 import { Plan } from '../../interfaces/catalog.interface';
@@ -18,7 +18,11 @@ import {
   AffiliationRequestStatus,
   AffiliationRequestSummary,
 } from '../../interfaces/affiliation-request.interface';
-import { AffiliateMember, CreateAffiliateMemberDto } from '../../interfaces/affiliate-member.interface';
+import {
+  AffiliateMember,
+  CreateAffiliateMemberDto,
+  UpdateAffiliateMemberDto,
+} from '../../interfaces/affiliate-member.interface';
 import {
   AffiliateFormModalComponent,
   AffiliateFormPrefill,
@@ -43,7 +47,10 @@ import {
   isWarning,
   noticeHelp,
 } from '../../utils/affiliation-request-review.util';
-import { AffiliateReviewNotes } from '../../components/affiliate-form-modal/affiliate-form-modal';
+import {
+  AffiliatePlanChange,
+  AffiliateReviewNotes,
+} from '../../components/affiliate-form-modal/affiliate-form-modal';
 import {
   TimelineTone,
   buildTimeline,
@@ -59,10 +66,13 @@ interface StatusTab {
   dot: string;
   /** Vacío = todas. */
   statuses: AffiliationRequestStatus[];
+  /** Cambios de plan: van en su propia pestaña. */
+  kind?: 'plan-change' | 'no-plan-change';
 }
 
 const TABS: StatusTab[] = [
-  { key: 'review', label: 'Por revisar', dot: 'bg-amber-500', statuses: ['PENDIENTE_REVISION'] },
+  { key: 'review', label: 'Por revisar', dot: 'bg-amber-500', statuses: ['PENDIENTE_REVISION'], kind: 'no-plan-change' },
+  { key: 'plan-change', label: 'Cambios de plan', dot: 'bg-violet-500', statuses: ['PENDIENTE_REVISION'], kind: 'plan-change' },
   { key: 'failed', label: 'Con error', dot: 'bg-red-500', statuses: ['FALLIDA'] },
   { key: 'processing', label: 'En proceso', dot: 'bg-blue-500', statuses: ['RECIBIDA', 'PROCESANDO'] },
   { key: 'created', label: 'Creadas', dot: 'bg-emerald-500', statuses: ['CREADA_AUTO', 'CREADA'] },
@@ -416,9 +426,12 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
 
   tabCount(tab: StatusTab): number {
     const summary = this.summary();
+    const planChanges = summary.PLAN_CHANGE_PENDING ?? 0;
+    if (tab.kind === 'plan-change') return planChanges;
+    if (tab.kind === 'no-plan-change') return Math.max(0, (summary.PENDIENTE_REVISION ?? 0) - planChanges);
     const statuses = tab.statuses.length
       ? tab.statuses
-      : (Object.keys(summary) as AffiliationRequestStatus[]);
+      : (Object.keys(summary).filter((key) => key !== 'PLAN_CHANGE_PENDING') as AffiliationRequestStatus[]);
     return statuses.reduce((total, status) => total + (summary[status] ?? 0), 0);
   }
 
@@ -444,6 +457,7 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
         page: this.currentPage(),
         pageSize: this.pageSize(),
         statuses: this.activeTab().statuses,
+        kind: this.activeTab().kind,
         search: this.filterSearch.trim() || undefined,
       })
       .subscribe({
@@ -577,6 +591,66 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
   reentryPlanName(): string {
     const id = this.reentryPlanId;
     return this.reentryPlans().find((plan) => Number(plan.id) === id)?.name ?? this.detail()?.planName ?? '';
+  }
+
+  // ── Cambio de plan ────────────────────────────────────────────────
+  /** El afiliado tal como lo abre el formulario de edición en Afiliados. */
+  planChangeAffiliate = signal<AffiliateMember | null>(null);
+  planChangeConfig = signal<AffiliatePlanChange | null>(null);
+  showPlanChangeModal = signal(false);
+  planChangeLoading = signal(false);
+
+  readonly changePlanFn = (dto: UpdateAffiliateMemberDto): Observable<unknown> => {
+    const d = this.detail();
+    return d ? this._service.changePlan(d.id, dto) : of(null);
+  };
+
+  /** Abre el formulario del afiliado con el plan nuevo para completar lo que falte. */
+  openPlanChangeForm(): void {
+    const d = this.detail();
+    const r = this.reentry();
+    if (!d || !r?.affiliationId || !r.documentNumber) return;
+    if (!this._permission.check('create', AFFILIATION_REQUESTS_MENU_PATH, 'Tu rol no tiene permiso para confirmar solicitudes.')) {
+      return;
+    }
+    this.planChangeLoading.set(true);
+    this._members.getAffiliates({ cedula: r.documentNumber, limit: 50 }).subscribe({
+      next: (response) => {
+        this.planChangeLoading.set(false);
+        const affiliate = (response.data ?? []).find((a) => Number(a.id) === Number(r.affiliationId));
+        if (!affiliate) {
+          this._toast.showError(`No se encontró la afiliación #${r.affiliationId} para abrir su formulario.`);
+          return;
+        }
+        this.planChangeAffiliate.set(affiliate);
+        this.planChangeConfig.set({
+          requestId: d.id,
+          planId: this.reentryPlanId ?? d.proposedData?.planId ?? null,
+          companyEntryDate: this.reentryFirstOfMonth(),
+          companyEntryDateEditable: this.canEditReentryDate(),
+          documents: this.hasRequestDocuments()
+            ? [{ label: 'Ver documento completo (PDF)', open: () => this.openRequestPdf() }]
+            : [],
+        });
+        this.showPlanChangeModal.set(true);
+      },
+      error: (err) => {
+        this.planChangeLoading.set(false);
+        this._toast.showError(err.message ?? 'No se pudo abrir el afiliado.');
+      },
+    });
+  }
+
+  onPlanChangeSaved(): void {
+    this.showPlanChangeModal.set(false);
+    this.planChangeConfig.set(null);
+    this.closeDetail();
+    this.refresh();
+  }
+
+  onPlanChangeClosed(): void {
+    this.showPlanChangeModal.set(false);
+    this.planChangeConfig.set(null);
   }
 
   isReentryItem(item: AffiliationRequestListItem): boolean {

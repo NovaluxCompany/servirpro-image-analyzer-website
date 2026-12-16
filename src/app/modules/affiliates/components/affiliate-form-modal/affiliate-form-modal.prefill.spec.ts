@@ -35,6 +35,7 @@ describe('AffiliateFormModalComponent con prefill', () => {
     getBranchesDropdown: () => of([]),
     getOrigins: () => of([{ id: 9, code: 'WHATSAPP', label: 'WhatsApp' }]),
     getWhatsappCountryCodes: () => of([]),
+    getNovelties: () => of([]),
     getCitiesByDepartment: vi.fn(() =>
       of([{ id: 1, departmentCode: '11', departmentName: 'Bogotá, D.C.', cityCode: '11001', cityName: 'Bogotá' }]),
     ),

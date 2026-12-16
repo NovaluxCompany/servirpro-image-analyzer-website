@@ -4,7 +4,7 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@
 import { AffiliateMembersService } from '../../services/affiliate-members.service';
 import { ToastService } from '../../../../core/service/toast.service';
 import { PermissionService } from '../../../../core/service/permission.service';
-import { AffiliateMember, CreateAffiliateMemberDto } from '../../interfaces/affiliate-member.interface';
+import { AffiliateMember, CreateAffiliateMemberDto, UpdateAffiliateMemberDto } from '../../interfaces/affiliate-member.interface';
 import { Plan, Company, Grouper, Advisor, Fidelizador, EpsItem, Pension, CompensationBox, Branch, Department, CityOption, NoveltyOption } from '../../interfaces/catalog.interface';
 import { SearchableSelectComponent, SelectOption } from '../../../../shared/components/searchable-select/searchable-select';
 import {
@@ -31,6 +31,22 @@ export interface AffiliateReviewNotes {
   /** Otras indicaciones (agrupadora, fondo de pensiones...). */
   notes: string[];
   /** Documentos de la solicitud para revisar contra el formulario (se abren en otra pestaña). */
+  documents?: Array<{ label: string; open: () => void }>;
+}
+
+/**
+ * Cambio de plan desde una solicitud de WhatsApp (modo edición, ver input `planChange`).
+ * El afiliado se abre con sus datos, el plan nuevo y la fecha de ingreso a la empresa
+ * del reingreso; quien revisa completa lo que pida el plan y guarda.
+ */
+export interface AffiliatePlanChange {
+  requestId: number;
+  planId: number | null;
+  /** YYYY-MM-DD: el primero del mes del mensaje. */
+  companyEntryDate: string;
+  /** Solo los ordinarios pueden cambiar la fecha de ingreso a la empresa. */
+  companyEntryDateEditable: boolean;
+  /** Para comparar con lo que mandó el asesor. */
   documents?: Array<{ label: string; open: () => void }>;
 }
 
@@ -114,6 +130,13 @@ export class AffiliateFormModalComponent implements OnInit {
    * afiliado y le adjunta el PDF de la solicitud.
    */
   createFn = input<((dto: CreateAffiliateMemberDto) => Observable<AffiliateMember>) | null>(null);
+  /**
+   * Cambio de plan (modo edición): arranca con el plan nuevo aunque el afiliado
+   * esté activo (el sistema lo desactiva y lo vuelve a activar) y guarda con
+   * `updateFn` en vez de PATCH /affiliates/:id.
+   */
+  planChange = input<AffiliatePlanChange | null>(null);
+  updateFn = input<((dto: UpdateAffiliateMemberDto) => Observable<unknown>) | null>(null);
 
   saved = output<void>();
   closed = output<void>();
@@ -785,11 +808,31 @@ export class AffiliateFormModalComponent implements OnInit {
 
   }
 
+  /** Cambio de plan: el plan nuevo (con sus reglas de EPS/AFP/ARL/CCF) y la fecha de empresa del reingreso. */
+  private applyPlanChange(): void {
+    const change = untracked(() => this.planChange());
+    if (!change) return;
+    const plan = this.form.get('planId');
+    plan?.enable({ emitEvent: false });
+    if (change.planId) {
+      plan?.setValue(String(change.planId), { emitEvent: false });
+      this.updatePlanLogic(String(change.planId));
+    }
+    const company = this.form.get('companyEntryDate');
+    company?.setValue(change.companyEntryDate, { emitEvent: false });
+    if (change.companyEntryDateEditable) company?.enable({ emitEvent: false });
+    else company?.disable({ emitEvent: false });
+    // La fecha de ingreso la pone el sistema (el día del mensaje).
+    this.form.get('entryDate')?.disable({ emitEvent: false });
+    this.form.markAllAsTouched();
+  }
+
   get isEdit(): boolean {
     return this.mode() === 'edit';
   }
 
   get title(): string {
+    if (this.planChange()) return 'Cambio de plan';
     return this.isEdit ? 'Editar Afiliado' : 'Nuevo Afiliado';
   }
 
@@ -991,6 +1034,7 @@ export class AffiliateFormModalComponent implements OnInit {
         // Se llama después de fijar affiliateIsActive para que originDate quede
         // bloqueado/desbloqueado con la regla correcta desde el primer render.
         this.validateOriginDate(a.originId ?? null);
+        this.applyPlanChange();
         if (a.grouperId) {
           const selectedGrouper = this.groupers().find(g => String(g.id) === String(a.grouperId));
           this.selectedGrouperLabel = selectedGrouper ? selectedGrouper.name.toUpperCase() : '';
@@ -1339,8 +1383,11 @@ export class AffiliateFormModalComponent implements OnInit {
     };
 
     const customCreate = this.createFn();
+    const customUpdate = this.updateFn();
     const obs =
-      this.isEdit && this.affiliate()?.id
+      this.isEdit && customUpdate
+        ? (customUpdate(dto) as Observable<any>)
+        : this.isEdit && this.affiliate()?.id
         ? this._service.updateAffiliate(this.affiliate()!.id!, dto)
         : customCreate
           ? customCreate(dto)
@@ -1348,8 +1395,11 @@ export class AffiliateFormModalComponent implements OnInit {
 
     obs.subscribe({
       next: (result: any) => {
-        const successMsg = this.isEdit ? 'Afiliado actualizado exitosamente' : 'Afiliación creada exitosamente';
-        const affiliateId = result?.id ?? this.affiliate()?.id;
+        const successMsg = this.planChange()
+          ? 'Plan cambiado: el afiliado quedó activo con el plan nuevo'
+          : this.isEdit ? 'Afiliado actualizado exitosamente' : 'Afiliación creada exitosamente';
+        // El cambio de plan responde con la solicitud, no con el afiliado.
+        const affiliateId = this.planChange() ? this.affiliate()?.id : (result?.id ?? this.affiliate()?.id);
 
         const finalize = () => {
           this._toast.showSuccess(successMsg);

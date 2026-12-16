@@ -48,6 +48,29 @@
       </div>
       }
 
+      @if (planChange(); as change) {
+      <div class="px-4 py-3 text-sm border rounded-xl border-violet-200 bg-violet-50 text-violet-900" data-testid="notas-cambio-plan">
+        <p class="font-semibold">Solicitud de WhatsApp #{{ change.requestId }}: cambio de plan</p>
+        <p class="mt-0.5 text-xs text-violet-800">
+          Completa lo que pida el plan nuevo (lo marcado en rojo) y revisa la fecha de ingreso a la empresa.
+          Al guardar, el sistema desactiva al afiliado, le cambia el plan y la fecha de ingreso (el día del mensaje) y lo vuelve a activar.
+        </p>
+        @if (!change.companyEntryDateEditable) {
+          <p class="mt-1 text-xs text-violet-800">La fecha de ingreso a la empresa es el primero del mes: solo se cambia en los ordinarios.</p>
+        }
+        @if (change.documents?.length) {
+          <div class="flex flex-wrap items-center gap-2 pt-2 mt-2 border-t border-violet-200">
+            @for (doc of change.documents; track doc.label) {
+              <button type="button" (click)="doc.open()"
+                class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 bg-white border border-blue-200 rounded-lg hover:bg-blue-50">
+                {{ doc.label }}
+              </button>
+            }
+          </div>
+        }
+      </div>
+      }
+
       @if (reviewNotes(); as notes) {
       <div class="px-4 py-3 text-sm border rounded-xl border-amber-200 bg-amber-50 text-amber-900" data-testid="notas-solicitud">
         <p class="font-semibold">Solicitud de WhatsApp #{{ notes.requestId }}: revisa antes de crear</p>
@@ -768,7 +791,7 @@
               <svg *ngIf="!isLoading()" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
               </svg>
-              <span>{{ isLoading() ? 'Guardando...' : (isEdit ? 'Guardar cambios' : 'Crear afiliado') }}</span>
+              <span>{{ isLoading() ? 'Guardando...' : (planChange() ? 'Cambiar plan' : isEdit ? 'Guardar cambios' : 'Crear afiliado') }}</span>
             </button>
           </div>
         </div>

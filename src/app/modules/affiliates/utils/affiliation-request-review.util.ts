@@ -103,6 +103,34 @@ const NOTICE_HELP: Record<string, NoticeHelp> = {
     title: 'Es un reingreso',
     how: 'No se crea un afiliado: se reactiva el que ya existe con la fecha de ingreso del día del mensaje.',
   },
+  CAMBIO_PLAN: {
+    title: 'Cambio de plan',
+    how: 'Con «Completar datos y cambiar plan» se abre el formulario del afiliado con el plan nuevo. Al guardar se desactiva, se cambia el plan y la fecha de ingreso (día del mensaje) y se activa.',
+  },
+  CAMBIO_PLAN_SIN_PLAN: {
+    title: 'No se entendió el plan nuevo',
+    how: 'Elige el plan nuevo en el formulario del cambio de plan (o confírmalo con el asesor).',
+  },
+  CAMBIO_PLAN_MISMO_PLAN: {
+    title: 'El plan nuevo es el mismo que ya tiene',
+    how: 'Confirma con el asesor qué plan quiere; si no hay cambio, rechaza la solicitud.',
+  },
+  CAMBIO_PLAN_COMPLETAR: {
+    title: 'El plan nuevo pide datos que no tiene',
+    how: 'Complétalos en el formulario del cambio de plan: los campos obligatorios quedan marcados en rojo.',
+  },
+  PLAN_ARL_8_DIAS: {
+    title: 'Plan ARL de 8 días',
+    how: 'No hay plan de 10 días: "ARL x 10 días" siempre va como el plan de 8 días del mismo nivel de riesgo.',
+  },
+  PLAN_ARL_DIAS_SIN_DEFINIR: {
+    title: 'Elige el plan ARL de 8 días',
+    how: 'El mensaje dice ARL por días pero no se pudo saber cuál: elige en el formulario el plan de 8 días con el nivel de riesgo correcto.',
+  },
+  REINGRESO_DETECTADO: {
+    title: 'La cédula ya está registrada: es un reingreso',
+    how: 'Aunque el mensaje no dice REINGRESO, se reactiva el afiliado que ya existe y se actualizan sus datos con lo que llegó. Revisa abajo qué cambia.',
+  },
   REINGRESO_DATOS_FALTANTES: {
     title: 'Al plan le faltan datos',
     how: 'El cargo lo puedes escribir aquí abajo. EPS y riesgo ARL se completan después en Afiliados → Editar.',
@@ -112,7 +140,7 @@ const NOTICE_HELP: Record<string, NoticeHelp> = {
     how: 'Revisa el número con el asesor. Si es una persona nueva, créala con «Revisar y crear afiliado».',
   },
   REINGRESO_YA_ACTIVO: {
-    title: 'Dice REINGRESO pero el afiliado ya está activo',
+    title: 'Es un reingreso pero el afiliado ya está activo',
     how: 'No hay nada que reactivar: confirma con el asesor y rechaza la solicitud o edita el afiliado.',
   },
   REINGRESO_SIN_DOCUMENTO: {
