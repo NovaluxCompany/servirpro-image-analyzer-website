@@ -22,7 +22,10 @@ export type AffiliationRequestStage =
   | 'DECISION';
 
 /** Conteo por estado para las pestañas; un estado sin solicitudes no viene. */
-export type AffiliationRequestSummary = Partial<Record<AffiliationRequestStatus, number>>;
+export type AffiliationRequestSummary = Partial<Record<AffiliationRequestStatus, number>> & {
+  /** Cambios de plan por revisar (tienen su propia pestaña). */
+  PLAN_CHANGE_PENDING?: number;
+};
 
 export interface AffiliationRequestListItem {
   id: number;
@@ -41,6 +44,8 @@ export interface AffiliationRequestListItem {
   textPreview: string | null;
   /** El mensaje dice REINGRESO. */
   isReentry?: boolean;
+  /** "REINGRESO POR CAMBIO DE PLAN": va en la pestaña Cambios de plan. */
+  isPlanChange?: boolean;
   /** Novedades que impiden la creación automática (las informativas no cuentan). */
   warningCount: number;
   fileCount: number;
@@ -61,6 +66,8 @@ export interface AffiliationRequestFilters {
   pageSize?: number;
   statuses?: AffiliationRequestStatus[];
   search?: string;
+  /** Solo cambios de plan, o todo menos ellos. */
+  kind?: 'plan-change' | 'no-plan-change';
 }
 
 export interface AffiliationRequestObservation {
@@ -208,6 +215,12 @@ export interface AffiliationRequestReentry {
   appliedCompanyEntryDate?: string;
   /** Todo lo que hoy tiene el afiliado (antes de reactivar). */
   current?: ReentryAffiliateSnapshot;
+  /** El mensaje no decía REINGRESO, pero la cédula ya estaba registrada. */
+  detected?: boolean;
+  /** Cambio de plan: al confirmarlo se desactiva, se cambia el plan y la fecha de ingreso y se activa. */
+  planChange?: boolean;
+  /** Datos de la persona que llegaron distintos: se actualizan al reactivar. */
+  updates?: Array<{ field: string; label: string; current: string | null; value: string }>;
 }
 
 /** Datos del afiliado tal como están antes de reactivar (fechas YYYY-MM-DD). */

@@ -3,7 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable, catchError, throwError } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { TokenService } from '../../../core/service/token.service';
-import { CreateAffiliateMemberDto } from '../interfaces/affiliate-member.interface';
+import { CreateAffiliateMemberDto, UpdateAffiliateMemberDto } from '../interfaces/affiliate-member.interface';
 import {
   AffiliationRequestActionResult,
   AffiliationRequestDetail,
@@ -36,6 +36,7 @@ export class AffiliationRequestsService {
       .set('pageSize', String(filters.pageSize ?? 20));
     if (filters.statuses?.length) params = params.set('status', filters.statuses.join(','));
     if (filters.search) params = params.set('search', filters.search);
+    if (filters.kind) params = params.set('kind', filters.kind);
 
     return this._http
       .get<AffiliationRequestListResponse>(this.baseUrl, { headers: this.getHeaders(), params })
@@ -75,6 +76,18 @@ export class AffiliationRequestsService {
   }
 
   /** Reingreso: reactiva la afiliación existente (con lo que se corrija acá). */
+  /**
+   * Cambio de plan con el formulario de afiliado ya completado: desactiva,
+   * actualiza y vuelve a activar con la fecha del mensaje.
+   */
+  changePlan(id: number, dto: UpdateAffiliateMemberDto): Observable<AffiliationRequestActionResult> {
+    return this._http
+      .post<AffiliationRequestActionResult>(`${this.baseUrl}/${id}/change-plan`, dto, {
+        headers: this.getHeaders(),
+      })
+      .pipe(catchError(this.handleError));
+  }
+
   reactivate(
     id: number,
     body: { planId?: number; reference?: string; profession?: string; companyEntryDate?: string },

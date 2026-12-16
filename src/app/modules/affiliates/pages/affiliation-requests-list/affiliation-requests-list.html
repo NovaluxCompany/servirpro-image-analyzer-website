@@ -124,7 +124,9 @@
                   }
                   <p class="mt-0.5 text-xs text-gray-500 font-mono tabular-nums">
                     {{ item.documentNumber || 'Sin documento' }} <span class="font-sans text-gray-400">· #{{ item.id }}</span>
-                    @if (isReentryItem(item)) {
+                    @if (item.isPlanChange) {
+                      <span class="ml-1 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-violet-700 bg-violet-50 ring-1 ring-inset ring-violet-200 rounded">Cambio de plan</span>
+                    } @else if (isReentryItem(item)) {
                       <span class="ml-1 px-1.5 py-0.5 font-sans text-[11px] font-semibold text-violet-700 bg-violet-50 ring-1 ring-inset ring-violet-200 rounded">Reingreso</span>
                     }
                   </p>
@@ -333,20 +335,67 @@
         @if (reentry(); as r) {
         <section class="border border-violet-200 rounded-xl" data-testid="reingreso">
           <div class="flex items-center gap-2 px-4 py-3 border-b border-violet-100 bg-violet-50/60 rounded-t-xl">
-            <span class="px-2 py-0.5 text-xs font-semibold text-white bg-violet-600 rounded">Reingreso</span>
+            <span class="px-2 py-0.5 text-xs font-semibold text-white bg-violet-600 rounded">{{ r.planChange ? 'Cambio de plan' : 'Reingreso' }}</span>
             <h3 class="text-sm font-semibold text-gray-800">
               @if (r.affiliationId) { {{ r.fullName }} · {{ r.documentType }} {{ r.documentNumber }} }
               @else { {{ r.documentType || 'Documento' }} {{ r.documentNumber || 'sin número' }} }
             </h3>
+            @if (r.detected) {
+              <span class="ml-auto text-xs text-violet-700" data-testid="reingreso-detectado">Detectado por cédula: el mensaje no decía reingreso</span>
+            }
           </div>
           <div class="px-4 py-3 text-sm">
             @if (!r.affiliationId) {
               <p class="text-red-700">No hay ningún afiliado con ese documento. Si es una persona nueva, créala con «Revisar y crear afiliado».</p>
+            } @else if (d.affiliationId && r.planChange) {
+              <p class="text-emerald-800" data-testid="cambio-plan-listo">
+                Se cambió el plan de la afiliación #{{ d.affiliationId }}: quedó activa con fecha de ingreso {{ formatDay(r.newEntryDate) }}
+                e ingreso a la empresa {{ formatDay(r.appliedCompanyEntryDate ?? reentryFirstOfMonth()) }}.
+              </p>
             } @else if (d.affiliationId) {
               <p class="text-emerald-800">
                 Se reactivó la afiliación #{{ d.affiliationId }} con fecha de ingreso {{ formatDay(r.newEntryDate) }},
                 ingreso a la empresa {{ formatDay(r.appliedCompanyEntryDate ?? reentryFirstOfMonth()) }} y origen Reingreso.
               </p>
+            } @else if (r.planChange) {
+              <p class="mb-3 text-gray-600" data-testid="cambio-plan">
+                Cambio de plan de la afiliación <span class="font-semibold">#{{ r.affiliationId }}</span>
+                ({{ r.isActive ? 'activa' : 'inactiva' }}). Con «Completar datos y cambiar plan» se abre su formulario con el plan nuevo;
+                al guardar, el sistema {{ r.isActive ? 'lo desactiva, ' : '' }}le cambia el plan y la fecha de ingreso y lo deja activo.
+              </p>
+              <table class="w-full text-sm">
+                <thead class="text-[11px] text-gray-400 uppercase">
+                  <tr><th class="pb-1 font-semibold text-left w-36"></th><th class="pb-1 font-semibold text-left">Hoy</th><th class="pb-1 font-semibold text-left">Queda</th></tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                  <tr>
+                    <td class="py-2 text-gray-500">Plan</td>
+                    <td class="py-2 text-gray-500">{{ r.currentPlanName || '—' }}</td>
+                    <td class="py-2 font-medium text-gray-900">{{ reentryPlanName() || 'Elegir en el formulario' }}</td>
+                  </tr>
+                  <tr>
+                    <td class="py-2 text-gray-500">Fecha de ingreso</td>
+                    <td class="py-2 text-gray-500">{{ formatDay(r.currentEntryDate) }}</td>
+                    <td class="py-2 font-medium text-gray-900">{{ formatDay(r.newEntryDate) }} <span class="text-xs font-normal text-gray-400">(día del mensaje)</span></td>
+                  </tr>
+                  <tr>
+                    <td class="py-2 text-gray-500">Fecha ingreso empresa</td>
+                    <td class="py-2 text-gray-500">{{ formatDay(r.currentCompanyEntryDate) }}</td>
+                    <td class="py-2 font-medium text-gray-900">{{ formatDay(reentryFirstOfMonth()) }}
+                      <span class="block text-xs font-normal text-gray-400">
+                        {{ canEditReentryDate() ? 'Primero del mes · ordinario: se puede cambiar en el formulario' : 'Primero del mes · solo se cambia en ordinarios' }}
+                      </span>
+                    </td>
+                  </tr>
+                  @for (u of r.updates ?? []; track u.field) {
+                    <tr>
+                      <td class="py-2 text-gray-500">{{ u.label }}</td>
+                      <td class="py-2 text-gray-500 break-words">{{ u.current || '—' }}</td>
+                      <td class="py-2 font-medium text-gray-900 break-words">{{ u.value }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
             } @else if (r.isActive) {
               <p class="text-amber-800">La afiliación #{{ r.affiliationId }} ya está activa: no hay nada que reactivar.</p>
             } @else {
@@ -422,9 +471,18 @@
                     <td class="py-2 text-gray-500"></td>
                     <td class="py-2 font-medium text-gray-900">Reingreso</td>
                   </tr>
+                  @for (u of r.updates ?? []; track u.field) {
+                    <tr data-testid="reingreso-actualiza">
+                      <td class="py-2 text-gray-500">{{ u.label }}</td>
+                      <td class="py-2 text-gray-500 break-words">{{ u.current || '—' }}</td>
+                      <td class="py-2 font-medium text-gray-900 break-words">{{ u.value }}</td>
+                    </tr>
+                  }
                 </tbody>
               </table>
-              <p class="mt-2 text-xs text-gray-400">EPS, ARL, fondo y caja se actualizan con lo que diga el mensaje; lo demás se edita después en Afiliados.</p>
+              <p class="mt-2 text-xs text-gray-400">
+                Lo que llegó en el mensaje y los documentos actualiza los datos del afiliado; lo que no llegó se queda como está y se puede editar después en Afiliados.
+              </p>
             }
           </div>
         </section>
@@ -674,7 +732,13 @@
                 class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
                 Leer de nuevo
               </button>
-              @if (reentry()?.affiliationId) {
+              @if (reentry()?.affiliationId && reentry()?.planChange) {
+                <button type="button" (click)="openPlanChangeForm()" [disabled]="actionLoading() || planChangeLoading()" data-testid="cambiar-plan"
+                  title="Abre el formulario del afiliado con el plan nuevo para completar lo que falte"
+                  class="px-5 py-2 text-sm font-semibold text-white rounded-lg bg-violet-700 hover:bg-violet-800 disabled:opacity-50">
+                  {{ planChangeLoading() ? 'Abriendo...' : 'Completar datos y cambiar plan' }}
+                </button>
+              } @else if (reentry()?.affiliationId) {
                 @if (confirmReactivate()) {
                   <span class="text-sm text-gray-600">¿Reactivar a {{ reentry()?.fullName }}?</span>
                   <button type="button" (click)="confirmReactivate.set(false)" [disabled]="actionLoading()"
@@ -712,3 +776,6 @@
 
 <app-affiliate-form-modal [isVisible]="showFormModal()" mode="create" [prefill]="formPrefill()"
   [createFn]="approveFromForm" [reviewNotes]="reviewNotes()" (saved)="onFormSaved()" (closed)="onFormClosed()" />
+
+<app-affiliate-form-modal [isVisible]="showPlanChangeModal()" mode="edit" [affiliate]="planChangeAffiliate()"
+  [planChange]="planChangeConfig()" [updateFn]="changePlanFn" (saved)="onPlanChangeSaved()" (closed)="onPlanChangeClosed()" />
