@@ -103,6 +103,22 @@ const NOTICE_HELP: Record<string, NoticeHelp> = {
     title: 'Es un reingreso',
     how: 'No se crea un afiliado: se reactiva el que ya existe con la fecha de ingreso del día del mensaje.',
   },
+  DOCUMENTO_SUELTO: {
+    title: 'Solo llegaron documentos, sin datos',
+    how: 'El asesor mandó un archivo suelto (p. ej. un comprobante de pago) y nada más en un buen rato. Si no es una afiliación, recházala.',
+  },
+  DOCUMENTO_EN_EL_BORDE: {
+    title: 'Un documento llegó entre dos afiliaciones',
+    how: 'Se revisó en las dos y se quedó en la de su cédula. Confirma que los documentos sean de esta persona.',
+  },
+  AFILIACIONES_JUNTAS: {
+    title: 'Venía mezclada con otras afiliaciones',
+    how: 'El asesor reenvió varias afiliaciones juntas y llegaron mezcladas: se separó una solicitud por cada una. Revisa que el documento sea el de esta persona.',
+  },
+  DOCUMENTOS_DE_OTRA_AFILIACION: {
+    title: 'Se quitaron documentos de otra afiliación',
+    how: 'Eran de otra persona del mismo envío y quedaron en su propia solicitud.',
+  },
   CAMBIO_PLAN: {
     title: 'Cambio de plan',
     how: 'Con «Completar datos y cambiar plan» se abre el formulario del afiliado con el plan nuevo. Al guardar se desactiva, se cambia el plan y la fecha de ingreso (día del mensaje) y se activa.',

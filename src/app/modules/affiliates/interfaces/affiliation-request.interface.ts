@@ -327,6 +327,8 @@ export interface AffiliationRequestDetail {
   /** true cuando está en revisión o fallida: se puede crear, rechazar o reprocesar. */
   /** Reingresos: el afiliado tal como está hoy (consulta en vivo). */
   reentryAffiliate?: ReentryAffiliateSnapshot | null;
+  /** Minutos que duran los enlaces a fotos y PDF (configurable en la API). */
+  fileLinksMinutes?: number;
   canReview: boolean;
   createdAt: string;
   updatedAt: string;
