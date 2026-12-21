@@ -20,6 +20,10 @@ export interface ExecutionRow {
   estado: string;
   motivo?: string;
   empresa: string;
+  /** Agrupadora en la que quedó (solo en los exitosos). */
+  agrupadora?: string;
+  /** Aviso amarillo: quedó en Gestión. El cambio sí se hizo. */
+  aviso?: string;
 }
 
 export interface ExecutionResponse {
@@ -28,6 +32,8 @@ export interface ExecutionResponse {
   inactivos_omitidos: number;
   ordinarios_omitidos: number;
   fallidos: number;
+  /** Cuántos quedaron en la agrupadora Gestión. */
+  avisos_gestion?: number;
   detalle: ExecutionRow[];
 }
 
@@ -36,6 +42,11 @@ export interface HistoryRow {
   documentNumber: string;
   fullName: string;
   newCompany: string;
+  /** Solo si la carga cambió la agrupadora. */
+  previousGrouper?: string | null;
+  newGrouper?: string | null;
+  /** Aviso amarillo: quedó en Gestión. */
+  grouperWarning?: string | null;
   status: boolean;
   errorMessage: string | null;
   createdAt: string;
