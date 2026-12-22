@@ -1,7 +1,7 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Observable, Subject, debounceTime, map, of } from 'rxjs';
 import { AffiliationRequestsService } from '../../services/affiliation-requests.service';
 import { AffiliateMembersService } from '../../services/affiliate-members.service';
@@ -46,6 +46,8 @@ import {
   buildReviewSummary,
   isWarning,
   noticeHelp,
+  REQUEST_STATUS_CLASSES,
+  REQUEST_STATUS_LABELS,
 } from '../../utils/affiliation-request-review.util';
 import {
   AffiliatePlanChange,
@@ -80,25 +82,8 @@ const TABS: StatusTab[] = [
   { key: 'all', label: 'Todas', dot: 'bg-gray-300', statuses: [] },
 ];
 
-const STATUS_LABELS: Record<AffiliationRequestStatus, string> = {
-  RECIBIDA: 'Recibida',
-  PROCESANDO: 'Procesando',
-  PENDIENTE_REVISION: 'Por revisar',
-  CREADA_AUTO: 'Creada automáticamente',
-  CREADA: 'Creada',
-  RECHAZADA: 'Rechazada',
-  FALLIDA: 'Con error',
-};
-
-const STATUS_CLASSES: Record<AffiliationRequestStatus, string> = {
-  RECIBIDA: 'bg-gray-100 text-gray-700',
-  PROCESANDO: 'bg-blue-100 text-blue-800',
-  PENDIENTE_REVISION: 'bg-amber-100 text-amber-800',
-  CREADA_AUTO: 'bg-emerald-100 text-emerald-800',
-  CREADA: 'bg-emerald-100 text-emerald-800',
-  RECHAZADA: 'bg-gray-200 text-gray-700',
-  FALLIDA: 'bg-red-100 text-red-800',
-};
+const STATUS_LABELS = REQUEST_STATUS_LABELS;
+const STATUS_CLASSES = REQUEST_STATUS_CLASSES;
 
 /** Franja de color a la izquierda de cada fila de la bandeja. */
 const STATUS_ACCENTS: Record<AffiliationRequestStatus, string> = {
@@ -163,6 +148,9 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
   private _toast = inject(ToastService);
   private _members = inject(AffiliateMembersService);
   private _router = inject(Router);
+  private _route = inject(ActivatedRoute);
+  /** Se llegó desde la Bandeja WhatsApp (número del chat): «volver» regresa allá. */
+  fromInboxChat = signal<string | null>(null);
   private _configGeneralService = inject(ConfigGeneralService);
   private _permission = inject(PermissionService);
 
@@ -386,6 +374,14 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
       .pipe(map((result) => ({ id: result.affiliationId }) as unknown as AffiliateMember));
 
   ngOnInit(): void {
+    // Desde la Bandeja WhatsApp: ?solicitud=131&chat=573… abre esa solicitud.
+    const query = this._route.snapshot.queryParamMap;
+    const requested = Number(query.get('solicitud'));
+    this.fromInboxChat.set(query.get('chat'));
+    if (Number.isInteger(requested) && requested > 0) {
+      this.showHistory.set(false);
+      this.loadDetail(requested);
+    }
     this.filterSubject.pipe(debounceTime(400)).subscribe(() => {
       this.currentPage.set(1);
       this.loadItems();
@@ -492,6 +488,11 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
   }
 
   goBack(): void {
+    const chat = this.fromInboxChat();
+    if (chat) {
+      this._router.navigate(['/bandeja-whatsapp'], { queryParams: { chat } });
+      return;
+    }
     this._router.navigate(['/afiliados']);
   }
 
@@ -518,6 +519,8 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
     this.detail.set(null);
     this.detailLoading.set(false);
     this.showRejectForm.set(false);
+    // Se vino desde la Bandeja WhatsApp a validar esta: al terminar, se vuelve al mismo chat.
+    if (this.fromInboxChat()) this.goBack();
   }
 
   private loadDetail(id: number, silent = false): void {

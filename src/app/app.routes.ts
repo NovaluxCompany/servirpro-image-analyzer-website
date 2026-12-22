@@ -24,6 +24,11 @@ export const routes: Routes = [
                 loadChildren: () => import('./modules/affiliates/affiliates.routes').then(m => m.affiliatesRoutes)
             },
             {
+                path: 'bandeja-whatsapp',
+                canActivate: [roleGuard],
+                loadChildren: () => import('./modules/whatsapp-inbox/whatsapp-inbox.routes').then(m => m.whatsappInboxRoutes)
+            },
+            {
                 path: 'menu',
                 canActivate: [roleGuard],
                 loadChildren: () => import('./modules/menu/services/menu.routes').then(m => m.menuRoutes)

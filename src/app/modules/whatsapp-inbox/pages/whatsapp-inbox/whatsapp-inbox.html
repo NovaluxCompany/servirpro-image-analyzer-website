@@ -1,0 +1,270 @@
+<div class="flex flex-col h-[calc(100vh-73px)] p-6 bg-gray-50">
+  <!-- Header -->
+  <div class="flex items-center justify-between mb-4 shrink-0">
+    <div>
+      <h1 class="text-3xl font-bold text-gray-900">Bandeja WhatsApp</h1>
+      <p class="mt-1 text-sm text-gray-500">
+        Lo que escribe cada asesor al número de afiliaciones: mensajes, archivos y hora. Para validar, abre la afiliación.
+      </p>
+    </div>
+    <button type="button" (click)="refresh()" [disabled]="loadingList()" data-testid="bandeja-recargar"
+      class="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 focus:ring-4 focus:outline-none focus:ring-gray-200 disabled:opacity-50">
+      <svg class="w-4 h-4" [class.animate-spin]="loadingList()" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+          d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+      </svg>
+      Actualizar
+    </button>
+  </div>
+
+  <div class="flex flex-1 min-h-0 overflow-hidden bg-white border border-gray-200 shadow-sm rounded-2xl">
+
+    <!-- ── Chats ─────────────────────────────────────────────── -->
+    <aside class="flex-col w-full border-r border-gray-200 md:flex md:w-80 shrink-0"
+      [class.hidden]="!!selectedPhone()" [class.flex]="!selectedPhone()">
+      <div class="p-3 border-b border-gray-100">
+        <div class="relative">
+          <svg class="absolute w-4 h-4 text-gray-400 -translate-y-1/2 left-3 top-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
+          </svg>
+          <input type="search" [(ngModel)]="search" (ngModelChange)="onSearch()" placeholder="Buscar asesor o número"
+            data-testid="bandeja-buscar"
+            class="w-full py-2 pr-3 text-sm border border-gray-200 rounded-lg pl-9 bg-gray-50 focus:bg-white focus:ring-2 focus:ring-emerald-200 focus:border-emerald-400 focus:outline-none" />
+        </div>
+        <div class="flex flex-wrap gap-1.5 mt-2">
+          @for (f of [
+            { key: 'all', label: 'Todos', n: counts().all },
+            { key: 'toReview', label: 'Por revisar', n: counts().toReview },
+            { key: 'open', label: 'Sin cerrar', n: counts().open },
+            { key: 'unknown', label: 'No registrados', n: counts().unknown }
+          ]; track f.key) {
+          <button type="button" (click)="setFilter($any(f.key))"
+            class="px-2.5 py-1 text-xs font-medium rounded-full border transition-colors"
+            [class]="filter() === f.key ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'">
+            {{ f.label }} <span class="opacity-75">{{ f.n }}</span>
+          </button>
+          }
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto" data-testid="bandeja-chats">
+        @if (loadingList() && !conversations().length) {
+        <p class="p-6 text-sm text-center text-gray-400">Cargando chats…</p>
+        } @else if (!visibleConversations().length) {
+        <p class="p-6 text-sm text-center text-gray-400">No hay chats con ese filtro.</p>
+        }
+        @for (c of visibleConversations(); track c.phone) {
+        <button type="button" (click)="selectChat(c.phone)" data-testid="bandeja-chat"
+          class="flex items-start w-full gap-3 px-3 py-3 text-left border-b border-gray-100 hover:bg-gray-50"
+          [class.bg-emerald-50]="selectedPhone() === c.phone">
+          <div class="flex items-center justify-center w-11 h-11 text-sm font-semibold rounded-full shrink-0" [class]="avatarClass(c)">
+            {{ initials(c) }}
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-baseline justify-between gap-2">
+              <p class="text-sm font-semibold text-gray-900 truncate">{{ displayName(c) }}</p>
+              <span class="text-[11px] text-gray-400 shrink-0">{{ listTime(c.lastAt) }}</span>
+            </div>
+            <p class="text-xs text-gray-500">{{ formatPhone(c.phone) }}</p>
+            <p class="mt-0.5 text-xs text-gray-600 truncate">{{ lastPreview(c) }}</p>
+            <div class="flex flex-wrap gap-1 mt-1">
+              @if (c.toReview) {
+              <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-amber-100 text-amber-800">{{ c.toReview }} por revisar</span>
+              }
+              @if (c.open) {
+              <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-sky-100 text-sky-800" title="Mensajes que aún no forman una solicitud: falta cerrar con guiones">sin cerrar</span>
+              }
+              @if (!c.advisorId) {
+              <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-gray-100 text-gray-600">no registrado</span>
+              }
+            </div>
+          </div>
+        </button>
+        }
+      </div>
+    </aside>
+
+    <!-- ── Conversación ──────────────────────────────────────── -->
+    <section class="flex-col flex-1 min-w-0 md:flex" [class.hidden]="!selectedPhone()" [class.flex]="!!selectedPhone()">
+      @if (selected(); as c) {
+      <div class="flex items-center gap-3 px-4 py-3 border-b border-gray-200 bg-gray-50 shrink-0">
+        <button type="button" (click)="backToList()" class="text-gray-500 md:hidden" title="Volver a los chats">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+        <div class="flex items-center justify-center w-10 h-10 text-sm font-semibold rounded-full shrink-0" [class]="avatarClass(c)">
+          {{ initials(c) }}
+        </div>
+        <div class="flex-1 min-w-0">
+          <p class="text-sm font-semibold text-gray-900 truncate" data-testid="bandeja-titulo">{{ displayName(c) }}</p>
+          <p class="text-xs text-gray-500">
+            {{ formatPhone(c.phone) }}
+            · {{ c.advisorId ? 'Asesor registrado' : 'Número no registrado' }}
+            @if (c.contactName && c.advisorName && c.contactName !== c.advisorName) { · perfil «{{ c.contactName }}» }
+          </p>
+        </div>
+        <div class="hidden gap-4 text-xs text-gray-500 sm:flex">
+          <span><b class="text-gray-800">{{ c.messages }}</b> mensajes</span>
+          <span><b class="text-gray-800">{{ c.files }}</b> archivos</span>
+          <span><b class="text-gray-800">{{ c.requests }}</b> afiliaciones</span>
+        </div>
+      </div>
+
+      <div #scroller class="flex-1 px-4 py-3 overflow-y-auto bg-[#efeae2]" data-testid="bandeja-mensajes">
+        @if (hasMore()) {
+        <div class="flex justify-center mb-3">
+          <button type="button" (click)="loadOlder()" [disabled]="loadingMore()"
+            class="px-3 py-1.5 text-xs font-medium text-gray-700 bg-white rounded-full shadow-sm hover:bg-gray-50 disabled:opacity-50">
+            {{ loadingMore() ? 'Cargando…' : 'Ver mensajes anteriores' }}
+          </button>
+        </div>
+        }
+        @if (loadingChat() && !messages().length) {
+        <p class="py-10 text-sm text-center text-gray-500">Cargando mensajes…</p>
+        }
+
+        @for (item of timeline(); track item.key) {
+        @switch (item.kind) {
+        @case ('day') {
+        <div class="flex justify-center my-3">
+          <span class="px-3 py-1 text-[11px] font-medium text-gray-600 uppercase bg-white/90 rounded-lg shadow-sm">{{ $any(item).label }}</span>
+        </div>
+        }
+        @case ('message') {
+        @let m = $any(item).message;
+        @let reqs = $any(item).requests;
+        @if (m.isDelimiter) {
+        <!-- Guiones: cierran una afiliación -->
+        <div class="flex items-center gap-2 my-2 text-[11px] text-gray-500" data-testid="bandeja-guiones">
+          <div class="flex-1 border-t border-dashed border-gray-400/60"></div>
+          <span class="px-2 py-0.5 bg-white/70 rounded" [title]="'Enviado ' + fullDate(m.sentAt) + ' · llegó ' + delay(m) + ' s después'">
+            guiones · {{ time(m.sentAt) }}
+          </span>
+          <div class="flex-1 border-t border-dashed border-gray-400/60"></div>
+        </div>
+        } @else {
+        <div class="flex mb-1.5" data-testid="bandeja-mensaje">
+          <div class="relative max-w-[75%] px-2.5 pt-1.5 pb-1 text-sm text-gray-900 bg-white rounded-lg rounded-tl-none shadow-sm">
+            @if (isFile(m)) {
+            @if (m.url && isImage(m)) {
+            <button type="button" (click)="openPreview(m)" class="block" title="Ver en grande">
+              <img [src]="m.url" alt="Foto enviada" class="object-cover w-72 h-48 bg-gray-100 rounded-md" loading="lazy" />
+            </button>
+            } @else if (m.url) {
+            <a [href]="m.url" target="_blank" rel="noopener"
+              class="flex items-center gap-3 p-2 rounded-md bg-gray-50 hover:bg-gray-100 min-w-[14rem]">
+              <span class="flex items-center justify-center w-9 h-9 text-[10px] font-bold text-white bg-red-500 rounded">PDF</span>
+              <span class="min-w-0">
+                <span class="block text-sm font-medium truncate">{{ fileLabel(m) }}</span>
+                <span class="text-xs text-gray-500">{{ size(m.sizeBytes) }} · Abrir</span>
+              </span>
+            </a>
+            } @else {
+            <p class="text-xs italic text-gray-500">📎 {{ isImage(m) ? 'Foto' : fileLabel(m) }}: {{ mediaProblem(m) }}</p>
+            }
+            }
+            @if (m.text) {
+            <p class="whitespace-pre-wrap break-words" [class.mt-1]="isFile(m)">{{ m.text }}</p>
+            } @else if (!isFile(m)) {
+            <p class="text-xs italic text-gray-500">[{{ m.type }}] no se procesa</p>
+            }
+            <div class="flex items-center justify-end gap-1.5 mt-0.5">
+              @for (r of reqs; track r.id) {
+              <button type="button" (click)="scrollToRequest(r.id)"
+                class="px-1.5 py-px text-[10px] font-semibold rounded" [class]="statusClass(r.status)"
+                [title]="'Quedó en la solicitud #' + r.id + ' (' + statusLabel(r.status) + ')'">#{{ r.id }}</button>
+              }
+              @if (m.open) {
+              <span class="px-1.5 py-px text-[10px] font-semibold rounded bg-sky-100 text-sky-800" title="Todavía no forma una solicitud: falta cerrar con guiones">sin cerrar</span>
+              }
+              <span class="text-[10px] text-gray-400" [title]="'Enviado ' + fullDate(m.sentAt) + ' · llegó ' + delay(m) + ' s después'">{{ time(m.sentAt) }}</span>
+            </div>
+          </div>
+        </div>
+        }
+        }
+        @case ('request') {
+        @let r = $any(item).request;
+        <div class="flex justify-center my-3" [id]="'req-' + r.id">
+          <div class="w-full max-w-md px-4 py-3 bg-white border-2 shadow-sm rounded-xl" [class]="statusBorder(r.status)" data-testid="bandeja-solicitud">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-sm font-semibold text-gray-900">Solicitud #{{ r.id }}</p>
+              <span class="px-2 py-0.5 text-[11px] font-semibold rounded-full" [class]="statusClass(r.status)">{{ statusLabel(r.status) }}</span>
+            </div>
+            <p class="mt-1 text-sm text-gray-700">
+              {{ r.name || 'Sin nombre leído' }}@if (r.documentNumber) { · {{ r.documentNumber }} }
+            </p>
+            <div class="flex flex-wrap items-center gap-1.5 mt-1">
+              @if (r.isPlanChange) { <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-violet-100 text-violet-800">Cambio de plan</span> }
+              @else if (r.isReentry) { <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-violet-100 text-violet-800">Reingreso</span> }
+              @if (r.affiliationId) { <span class="text-[11px] text-gray-500">Afiliación #{{ r.affiliationId }}</span> }
+              <span class="text-[11px] text-gray-400">Armada {{ time(r.createdAt, false) }}</span>
+            </div>
+            <button type="button" (click)="openRequest(r)" data-testid="bandeja-validar"
+              class="w-full px-3 py-2 mt-2 text-sm font-semibold text-white rounded-lg bg-emerald-600 hover:bg-emerald-700">
+              {{ r.status === 'PENDIENTE_REVISION' || r.status === 'FALLIDA' ? 'Revisar y validar' : 'Ver solicitud' }}
+            </button>
+          </div>
+        </div>
+        }
+        }
+        }
+      </div>
+      <div class="px-4 py-2 text-[11px] text-gray-500 border-t border-gray-200 bg-gray-50 shrink-0">
+        Solo lectura · la hora es la de envío, al segundo · los enlaces a fotos y PDF duran {{ fileLinksMinutes() }} min
+        (se renuevan solos cada 30 s o con «Actualizar»).
+      </div>
+      } @else {
+      <div class="flex flex-col items-center justify-center flex-1 text-center text-gray-400 bg-[#f7f5f2]">
+        <svg class="w-14 h-14 mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+            d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+        </svg>
+        <p class="text-sm">Elige un chat para ver sus mensajes.</p>
+      </div>
+      }
+    </section>
+
+    <!-- ── Afiliaciones del chat ─────────────────────────────── -->
+    @if (selected()) {
+    <aside class="flex-col hidden border-l border-gray-200 w-72 shrink-0 xl:flex">
+      <div class="px-4 py-3 border-b border-gray-200 bg-gray-50">
+        <p class="text-sm font-semibold text-gray-900">Afiliaciones en este chat</p>
+        <p class="text-xs text-gray-500">De los mensajes cargados</p>
+      </div>
+      <div class="flex-1 overflow-y-auto" data-testid="bandeja-afiliaciones">
+        @for (r of chatRequests(); track r.id) {
+        <div class="px-4 py-3 border-b border-gray-100">
+          <div class="flex items-center justify-between gap-2">
+            <button type="button" (click)="scrollToRequest(r.id)" class="text-sm font-semibold text-gray-900 hover:underline">#{{ r.id }}</button>
+            <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full" [class]="statusClass(r.status)">{{ statusLabel(r.status) }}</span>
+          </div>
+          <p class="mt-0.5 text-xs text-gray-700 truncate">{{ r.name || 'Sin nombre leído' }}</p>
+          <p class="text-[11px] text-gray-400">{{ fullDate(r.createdAt) }}</p>
+          <button type="button" (click)="openRequest(r)" class="mt-1 text-xs font-medium text-emerald-700 hover:underline">
+            {{ r.status === 'PENDIENTE_REVISION' || r.status === 'FALLIDA' ? 'Revisar y validar →' : 'Ver solicitud →' }}
+          </button>
+        </div>
+        } @empty {
+        <p class="p-4 text-xs text-gray-400">Todavía no hay afiliaciones armadas en estos mensajes.</p>
+        }
+      </div>
+    </aside>
+    }
+  </div>
+</div>
+
+<!-- Foto en grande -->
+@if (preview(); as p) {
+<div class="fixed inset-0 z-50 flex items-center justify-center p-6 bg-black/80" (click)="preview.set(null)">
+  <div class="relative max-h-full" (click)="$event.stopPropagation()">
+    <img [src]="p.url" alt="Foto enviada" class="max-h-[85vh] max-w-[90vw] rounded-lg shadow-2xl" />
+    <div class="flex items-center justify-between gap-4 mt-2 text-xs text-white/80">
+      <span>Enviada {{ fullDate(p.sentAt) }}</span>
+      <a [href]="p.url" target="_blank" rel="noopener" class="underline">Abrir en otra pestaña</a>
+    </div>
+  </div>
+  <button type="button" (click)="preview.set(null)" class="absolute text-3xl text-white top-4 right-6" title="Cerrar">×</button>
+</div>
+}
