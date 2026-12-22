@@ -2,6 +2,7 @@ import { extractWhatsappNumber } from './whatsapp-number.util';
 import {
   AffiliationRequestDetail,
   AffiliationRequestObservation,
+  AffiliationRequestStatus,
 } from '../interfaces/affiliation-request.interface';
 
 /**
@@ -187,6 +188,27 @@ const NOTICE_HELP: Record<string, NoticeHelp> = {
     title: 'No se creó automáticamente: faltan datos',
     how: 'Complétalos en el formulario.',
   },
+};
+
+/** Nombre y color de cada estado de solicitud (bandeja, Solicitudes WhatsApp). */
+export const REQUEST_STATUS_LABELS: Record<AffiliationRequestStatus, string> = {
+  RECIBIDA: 'Recibida',
+  PROCESANDO: 'Procesando',
+  PENDIENTE_REVISION: 'Por revisar',
+  CREADA_AUTO: 'Creada automáticamente',
+  CREADA: 'Creada',
+  RECHAZADA: 'Rechazada',
+  FALLIDA: 'Con error',
+};
+
+export const REQUEST_STATUS_CLASSES: Record<AffiliationRequestStatus, string> = {
+  RECIBIDA: 'bg-gray-100 text-gray-700',
+  PROCESANDO: 'bg-blue-100 text-blue-800',
+  PENDIENTE_REVISION: 'bg-amber-100 text-amber-800',
+  CREADA_AUTO: 'bg-emerald-100 text-emerald-800',
+  CREADA: 'bg-emerald-100 text-emerald-800',
+  RECHAZADA: 'bg-gray-200 text-gray-700',
+  FALLIDA: 'bg-red-100 text-red-800',
 };
 
 export function noticeHelp(observation: AffiliationRequestObservation): NoticeHelp {
