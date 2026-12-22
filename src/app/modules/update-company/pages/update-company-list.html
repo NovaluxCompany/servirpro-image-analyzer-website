@@ -196,6 +196,22 @@
               <p class="text-xs text-red-600">Fallidos</p>
             </div>
           </div>
+
+          <!-- Exitosos que quedaron en Gestión: el cambio se hizo, pero se avisa -->
+          @if (result.avisos_gestion) {
+          <div class="mt-3 px-4 py-3 border border-yellow-300 rounded-lg bg-yellow-50" data-testid="aviso-gestion">
+            <p class="text-sm font-semibold text-yellow-800">
+              {{ result.avisos_gestion }} afiliado(s) quedaron en la agrupadora Gestión
+            </p>
+            <ul class="mt-1 space-y-0.5 text-xs text-yellow-800">
+              @for (row of result.detalle; track row.numero_documento) {
+                @if (row.aviso) {
+                <li><span class="font-medium">{{ row.numero_documento }}</span> · {{ row.empresa }} — {{ row.aviso }}</li>
+                }
+              }
+            </ul>
+          </div>
+          }
         </div>
         }
         } <!-- fin @if (isDateAllowed()) -->
@@ -252,6 +268,10 @@
               <td class="px-4 py-3 whitespace-nowrap">
                 @if (row.status) {
                 <span class="px-2 py-1 text-xs font-semibold rounded-full bg-green-100 text-green-800">Exitoso</span>
+                @if (row.grouperWarning) {
+                <span class="ml-1 px-2 py-1 text-xs font-semibold rounded-full bg-yellow-100 text-yellow-800"
+                  [title]="row.grouperWarning" data-testid="historial-aviso-gestion">Gestión</span>
+                }
                 } @else {
                 <button type="button" (click)="openErrorDetail(row)"
                   class="px-2 py-1 text-xs font-semibold rounded-full bg-red-100 text-red-800 hover:bg-red-200 transition-colors">

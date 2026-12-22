@@ -312,6 +312,11 @@ export class UpdateCompanyList implements OnInit {
         
         const total = res.exitosos + res.fallidos + res.no_encontrados + res.inactivos_omitidos + res.ordinarios_omitidos;
         this._toast.showSuccess(`Procesado finalizado: ${res.exitosos} exitosos de ${total} registros.`);
+        if (res.avisos_gestion) {
+          this._toast.showWarning(
+            `${res.avisos_gestion} afiliado(s) quedaron en la agrupadora Gestión. Revisa el resultado.`,
+          );
+        }
         
         if (this.canViewHistory()) {
           this.historyPage.set(1);
