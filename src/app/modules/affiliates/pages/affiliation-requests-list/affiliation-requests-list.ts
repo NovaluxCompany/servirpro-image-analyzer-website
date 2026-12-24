@@ -46,6 +46,7 @@ import {
   buildReviewSummary,
   isWarning,
   noticeHelp,
+  PLAN_CHANGE_ACTIVE_MESSAGE,
   REQUEST_STATUS_CLASSES,
   REQUEST_STATUS_LABELS,
 } from '../../utils/affiliation-request-review.util';
@@ -222,6 +223,8 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
   /** Datos completos del afiliado que reingresa, en dos grupos, para revisarlo sin salir de la solicitud. */
   /** Reingreso: el afiliado tal como está hoy (en vivo); las lecturas guardaban una copia. */
   reentryAffiliate = computed(() => this.detail()?.reentryAffiliate ?? this.reentry()?.current ?? null);
+  /** Cambio de plan con el afiliado activo: no se deja cambiar el plan hasta que lo inactiven en Afiliados. */
+  planChangeBlocked = computed(() => !!(this.reentryAffiliate()?.isActive ?? this.reentry()?.isActive));
   /** Todos sus datos, con los mismos campos y en el mismo orden del formulario de crear afiliado. */
   reentryDetails = computed(() => {
     const c = this.reentryAffiliate();
@@ -613,6 +616,10 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
     const d = this.detail();
     const r = this.reentry();
     if (!d || !r?.affiliationId || !r.documentNumber) return;
+    if (this.planChangeBlocked()) {
+      this._toast.showError(PLAN_CHANGE_ACTIVE_MESSAGE);
+      return;
+    }
     if (!this._permission.check('create', AFFILIATION_REQUESTS_MENU_PATH, 'Tu rol no tiene permiso para confirmar solicitudes.')) {
       return;
     }
@@ -623,6 +630,11 @@ export class AffiliationRequestsListComponent implements OnInit, OnDestroy {
         const affiliate = (response.data ?? []).find((a) => Number(a.id) === Number(r.affiliationId));
         if (!affiliate) {
           this._toast.showError(`No se encontró la afiliación #${r.affiliationId} para abrir su formulario.`);
+          return;
+        }
+        if (affiliate.isActive) {
+          this._toast.showError(PLAN_CHANGE_ACTIVE_MESSAGE);
+          this.reloadDetail();
           return;
         }
         this.planChangeAffiliate.set(affiliate);

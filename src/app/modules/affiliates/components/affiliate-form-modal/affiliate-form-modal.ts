@@ -1396,7 +1396,7 @@ export class AffiliateFormModalComponent implements OnInit {
     obs.subscribe({
       next: (result: any) => {
         const successMsg = this.planChange()
-          ? 'Plan cambiado: el afiliado quedó activo con el plan nuevo'
+          ? 'Plan cambiado. El afiliado sigue inactivo: actívalo en Afiliados'
           : this.isEdit ? 'Afiliado actualizado exitosamente' : 'Afiliación creada exitosamente';
         // El cambio de plan responde con la solicitud, no con el afiliado.
         const affiliateId = this.planChange() ? this.affiliate()?.id : (result?.id ?? this.affiliate()?.id);

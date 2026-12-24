@@ -120,9 +120,33 @@ const NOTICE_HELP: Record<string, NoticeHelp> = {
     title: 'Se quitaron documentos de otra afiliación',
     how: 'Eran de otra persona del mismo envío y quedaron en su propia solicitud.',
   },
+  ASESOR_DEL_MENSAJE: {
+    title: 'Asesor o fidelizador del mensaje',
+    how: 'El mensaje trae la línea ASESOR: o FIDELIZADOR:, así que se usan esos y no el asesor del número que envió.',
+  },
+  ASESOR_NO_ENCONTRADO: {
+    title: 'No se encontró el asesor del mensaje',
+    how: 'Elige el asesor a mano en el formulario (o confirma el nombre con quien envió).',
+  },
+  FIDELIZADOR_NO_ENCONTRADO: {
+    title: 'No se encontró el fidelizador del mensaje',
+    how: 'Elige la fidelización y el asesor a mano en el formulario (o confirma el nombre con quien envió).',
+  },
+  ASESOR_POR_ELEGIR: {
+    title: 'Falta elegir el asesor',
+    how: 'El fidelizador del mensaje tiene varios asesores (o ninguno): elige el asesor en el formulario.',
+  },
+  ASESOR_NO_ES_DEL_FIDELIZADOR: {
+    title: 'El asesor no es de ese fidelizador',
+    how: 'Revisa la fidelización y el asesor en el formulario: el formulario solo deja elegir asesores del fidelizador.',
+  },
   CAMBIO_PLAN: {
     title: 'Cambio de plan',
-    how: 'Con «Completar datos y cambiar plan» se abre el formulario del afiliado con el plan nuevo. Al guardar se desactiva, se cambia el plan y la fecha de ingreso (día del mensaje) y se activa.',
+    how: 'Con el afiliado inactivo, «Completar datos y cambiar plan» abre su formulario con el plan nuevo y al guardar se cambia el plan. La activación se hace después en Afiliados.',
+  },
+  CAMBIO_PLAN_AFILIADO_ACTIVO: {
+    title: 'El afiliado está activo',
+    how: 'Inactívalo en Afiliados (Deshabilitar, motivo «Cambio de plan») y vuelve aquí: el plan solo se cambia con el afiliado inactivo.',
   },
   CAMBIO_PLAN_SIN_PLAN: {
     title: 'No se entendió el plan nuevo',
@@ -382,3 +406,7 @@ function formatDay(value: string | null | undefined): string | null {
 function capitalize(value: string | null | undefined): string | null {
   return value ? value.charAt(0) + value.slice(1).toLowerCase() : null;
 }
+
+/** Por qué no se puede cambiar el plan todavía (afiliado activo). */
+export const PLAN_CHANGE_ACTIVE_MESSAGE =
+  'El afiliado está activo: primero inactívalo en Afiliados (Deshabilitar, motivo «Cambio de plan») y vuelve a intentar.';
